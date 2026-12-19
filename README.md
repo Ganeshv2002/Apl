@@ -1,6 +1,29 @@
 # APL · Artificial Intelligence Programming Language
 
-Pronounced **Apple**. An experimental language for AI coding agents, with native performance, structured concurrency and verifiable contracts as research goals. This independent project is distinct from the established APL array language.
+**APL** (pronounced *Apple*) is an experimental programming language for AI coding agents. It combines checked integer arithmetic, runtime contracts and structured tools for inspecting and editing code. Its native compiler translates APL to Rust and builds an executable with `rustc`.
+
+```rust
+fn main() -> Int {
+    let pay = 10005
+    let rate = 500
+    let cap = 400
+
+    requires pay >= 0
+    requires rate >= 0
+    requires rate <= 10000
+    requires cap >= 0
+    ensures result >= 0
+    ensures result <= cap
+
+    return min(pay * rate / 10000, cap)
+}
+```
+
+The [payroll example](examples/payroll.apl) computes a contribution of 500 cents and applies a 400-cent cap. Both the interpreter and the native executable print `400`.
+
+[Build the compiler](#apl-03-native-compiler) · [Run benchmarks](benchmarks/README.md) · [Read the plan](docs/PLAN.md)
+
+This project is independent of the established APL array language.
 
 ## Try the prototype
 
@@ -32,7 +55,7 @@ The Python front end parses APL and checks binding names. The interpreter evalua
 
 ## Roadmap
 
-See the [80-item research checklist](docs/checklist.md). The next milestone is typed functions with parameters, calls and source diagnostics. Then add scoped tasks, cancellation and bounded parallelism for the payroll preview. Ownership checking, proof support and performance comparisons are future work.
+See the [80-item research checklist](docs/checklist.md). The next milestone is typed functions with parameters, calls and source diagnostics. Then add scoped tasks, cancellation and bounded parallelism for the payroll preview. Ownership checking and formal proof support are future work. The [current benchmarks](benchmarks/README.md) cover a small payroll calculation.
 
 ## Agent workflow
 
