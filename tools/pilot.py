@@ -8,7 +8,7 @@ from pathlib import Path
 import random
 
 ROOT = Path(__file__).resolve().parents[1] / 'benchmarks/agent'
-PIN = 'fa598f994110a05736d2213f0cf78b5e040647868eb5b1b691a689beb0288ecc'
+PIN = '698a3e908cd50a3b2669a7949f97880da390ac1490a46ba1488d1e89458a9830'
 
 
 def load(root=ROOT):

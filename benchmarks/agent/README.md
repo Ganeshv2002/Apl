@@ -44,3 +44,14 @@ Run `python3 tools/pilot_ledger.py < build/events.jsonl` with trusted events for
 Use null for missing input or output usage. Count tool replies already included in model input only once. Use the outcome and friction enumerations in tools/experience.py. The replay rejects incomplete schedules, duplicate sequences, internal gaps, inconsistent model assignments and observed over-budget acceptances. It reports task summaries and edit-only totals per arm and agent. P01 stays outside the edit denominator. A missing usage count makes the affected total unknown. No accepted edits makes cost per acceptance undefined.
 
 The synthetic regression uses 15 edits per model and arm. Ten successes at 13 tokens each plus five timeouts at 26 tokens each give 260 tokens and 26 tokens per acceptance. These are invented checks of the arithmetic. Real usage capture, billed-cost accounting, model identity verification and enforcement of live limits still require trusted runner integration.
+
+## Frozen language sources
+
+Schema 2 distinguishes the language baseline (76d658a) from the protocol revision (2722ce3). From a trusted full Git checkout, export the language tools into a fresh directory before preparing worker images.
+
+```sh
+python3 tools/pilot_baseline.py build/a05-language
+rustc --edition=2021 -O build/a05-language/compiler/aplc.rs -o build/a05-language/aplc
+```
+
+The exporter checks the entire Git tree against a pinned object ID. A mirror can supply an identical tree with --revision. It never falls back to the working tree. Keep source checkout, manifests, context links and evaluation assets outside the worker. Expose only selected commands, the assigned fixture and matched instructions. The frozen guide and README reference the old examples and must be reviewed for task leakage before preparing the matched instructions.

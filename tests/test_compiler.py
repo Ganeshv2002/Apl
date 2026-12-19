@@ -367,3 +367,19 @@ fn main() -> Int {
             self.assertEqual(verify(program,program.inputs)['status'],'proved')
             self.source.write_text(src)
             self.assertEqual(json.loads(sp.check_output([self.compiler,'check',self.source]))['status'],'proved')
+
+    def test_example_contracts_reject_wrong_answers(self):
+        from apl_verify import verify
+        invoice = Path('examples/invoice.apl').read_text()
+        batch = Path('examples/batch.apl').read_text()
+        for source, old, wrong in [
+            (invoice, 'bill.subtotal - bill.credit }','0 }'),
+            (batch, 'return fold(amounts, 0, add)', 'return amounts[0]'),
+            (batch, 'return acc + item', 'return acc')]:
+            bad = source.replace(old, wrong)
+            self.assertNotEqual(source, bad)
+            program = Parser(bad).program()
+            self.assertEqual(verify(program, program.inputs)['status'], 'disproved')
+            self.source.write_text(bad)
+            check = sp.run([self.compiler, 'check', self.source], capture_output=True)
+            self.assertEqual(json.loads(check.stderr)['code'],'E012')

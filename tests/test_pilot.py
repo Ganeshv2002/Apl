@@ -77,3 +77,10 @@ class Pilot(unittest.TestCase):
                 grade(bad)
         missing = [dict(e,input_tokens=None) if 'input_tokens' in e else e for e in events]
         self.assertTrue(all(row['tokens_per_accept'] is None for row in grade(missing)['edits']))
+
+    def test_frozen_language_revision(self):
+        from tools.pilot_baseline import COMMIT, export
+        self.assertEqual(load()['baseline'], COMMIT)
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                export(Path(tmp)/'unexpected','HEAD')

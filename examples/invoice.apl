@@ -11,6 +11,7 @@ fn due(bill: Invoice) -> Int {
     requires bill.credit >= 0
     ensures result >= 0
     ensures result <= bill.subtotal
+    ensures result == bill.subtotal - min(bill.credit, bill.subtotal)
     return if bill.credit >= bill.subtotal { 0 } else { bill.subtotal - bill.credit }
 }
 

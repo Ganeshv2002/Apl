@@ -1,6 +1,7 @@
 {
-  "schema": 1,
-  "baseline": "2722ce3604dcf35de7e4a08df9f99f36a095714a",
+  "schema": 2,
+  "baseline": "76d658a9c66cb3892cf91992209e91b992c88f0e",
+  "protocol": "2722ce3604dcf35de7e4a08df9f99f36a095714a",
   "arms": [
     "rust",
     "enhanced-rust",
