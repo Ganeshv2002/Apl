@@ -150,3 +150,7 @@ argument   = expr | recordBinding ;
 ```
 
 Use unique context keys. Only main accepts input declarations. Each index is an unsigned decimal literal below the list length. The preceding sections specify scope, type, size and proof rules. Use the compiler to validate these additional constraints.
+
+## Compiler entry points
+
+Use the prebuilt native compiler for routine edits. The Python commands emit-rust and verify --output now compile a temporary native driver from the current Rust sources and pass it the same source snapshot. This requires rustc, a linker and Z3. It adds startup work to those compatibility commands. The standalone Python interpreter, check, inspect and rename still use the reference parser. The old Python emitter lives only in tests as a frozen comparison for the original language subset.

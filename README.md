@@ -90,7 +90,7 @@ build/aplc build examples/payroll.apl -o build/payroll
 ./build/payroll
 ```
 
-Use `build/aplc emit-rust examples/payroll.apl` to inspect the generated code. The compiler still needs rustc on PATH. The Python tool remains the interpreter and agent interface. Both emitters fold adjacent inclusive lower and upper literal checks of the same immutable binding into a range test. Other checks keep their evaluation order. See [benchmark results](benchmarks/README.md).
+Use `build/aplc emit-rust examples/payroll.apl` to inspect the generated code. The compiler still needs rustc on PATH. The Python tool remains the interpreter and agent interface. The native emitter folds adjacent inclusive lower and upper literal checks of the same immutable binding into a range test. Other checks keep their evaluation order. See [benchmark results](benchmarks/README.md).
 
 ## Native context and project lookup
 

@@ -22,18 +22,18 @@
         "validate(program.requires",
         "env['result'] = evaluate"
       ],
-      "compiler/aplc.rs": [
-        "self.checks(\"requires\"",
-        "let v_result = {value}"
-      ],
       "tests/test_hybrid.py": [
         "rate = 10001"
+      ],
+      "compiler/frontend.rs": [
+        "self.checks(\"requires\"",
+        "let v_result = {value}"
       ]
     }
   },
   "compiler.bounds": {
     "functionality": "Combine adjacent inclusive literal bounds on an immutable variable into one range test.",
-    "architecture": "Native Parser::checks and Python emit_rust.checks lower ordered predicates to Rust.",
+    "architecture": "Native Parser::checks emits ordered predicates. A frozen test oracle checks the original subset.",
     "intent": "Avoid premature evaluation of a trapping expression. Range construction eagerly evaluates both endpoints.",
     "business": "Preserve first-failure semantics. A rejected precondition reports E011 even if a later expression would divide by zero.",
     "aliases": [
@@ -45,18 +45,18 @@
       "short circuit"
     ],
     "anchors": {
-      "compiler/aplc.rs": [
+      "tests/test_compiler.py": [
+        "requires x <= 1 / 0"
+      ],
+      "compiler/frontend.rs": [
         "fn checks(",
         "&& literal(lo)",
         "conditions.push(format!(\"!({lo}"
       ],
-      "apl.py": [
+      "tests/reference_codegen.py": [
         "def checks(clauses",
         "and right[0].text.isdigit()",
         "failures.append(f'!({rust_expr(right)}"
-      ],
-      "tests/test_compiler.py": [
-        "requires x <= 1 / 0"
       ]
     }
   },
@@ -130,15 +130,15 @@
       "tests/test_verify.py": [
         "def test_build_gate("
       ],
-      "compiler/aplc.rs": [
-        "f.proof.verify("
-      ],
       "compiler/proof.rs": [
         "fn symbolic(",
         "Possible overflow or division by zero"
       ],
       "tests/test_compiler.py": [
         "def test_native_gate_before_backend("
+      ],
+      "compiler/aplc.rs": [
+        "f.proof.verify("
       ]
     }
   },
@@ -157,20 +157,19 @@
       "overlap"
     ],
     "anchors": {
-      "compiler/aplc.rs": [
-        "!(2..=8)",
-        "scope.spawn(move",
-        "h_{n}.join()"
-      ],
       "apl.py": [
-        "self.names.update(pending)",
-        "scope.spawn(move"
+        "self.names.update(pending)"
       ],
       "examples/parallel.apl": [
         "return savings"
       ],
       "tests/test_compiler.py": [
         "def test_concurrency("
+      ],
+      "compiler/frontend.rs": [
+        "!(2..=8)",
+        "scope.spawn(move",
+        "h_{n}.join()"
       ]
     }
   },
@@ -193,12 +192,14 @@
         "def locate(",
         "ranked.sort()"
       ],
-      "compiler/aplc.rs": [
-        "let keys =",
-        "if args[1]==\"context\""
-      ],
       "tests/test_context.py": [
         "def test_links("
+      ],
+      "compiler/frontend.rs": [
+        "let keys ="
+      ],
+      "compiler/aplc.rs": [
+        "if args[1]==\"context\""
       ]
     }
   },
@@ -217,17 +218,17 @@
       "reuse"
     ],
     "anchors": {
-      "compiler/aplc.rs": [
-        "type Cache =",
-        "f.calls.is_disjoint",
-        "*cache=funcs.into_iter()"
-      ],
       "tests/test_compiler.py": [
         "def test_incremental_edits",
         "def test_incremental_contract_edges"
       ],
       "benchmarks/incremental.py": [
         "def differential("
+      ],
+      "compiler/aplc.rs": [
+        "type Cache =",
+        "f.calls.is_disjoint",
+        "*cache=funcs.into_iter()"
       ]
     }
   }

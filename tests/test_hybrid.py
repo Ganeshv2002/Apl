@@ -44,7 +44,7 @@ class HybridTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which('rustc'), 'rustc unavailable')
     def test_native_rejections(self):
-        from apl import emit_rust
+        from reference_codegen import emit_rust
         with tempfile.TemporaryDirectory() as work:
             src = Path(work) / 'test.rs'
             exe = Path(work) / 'test'

@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from apl import Error, Parser, run, emit_rust, MAX
+from apl import Error, Parser, run, MAX
+from reference_codegen import emit_rust
 
 
 def parse(body):

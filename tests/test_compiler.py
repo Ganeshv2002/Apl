@@ -6,7 +6,8 @@ import subprocess as sp
 import tempfile
 import unittest
 
-from apl import Error, Parser, emit_rust, run
+from apl import Error, Parser, run
+from reference_codegen import emit_rust
 
 
 @unittest.skipUnless(shutil.which("rustc"), "rustc unavailable")
@@ -383,3 +384,11 @@ fn main() -> Int {
             self.source.write_text(bad)
             check = sp.run([self.compiler, 'check', self.source], capture_output=True)
             self.assertEqual(json.loads(check.stderr)['code'],'E012')
+
+    def test_python_export_uses_native_diagnostics(self):
+        import sys
+        for src in [Path('examples/invoice.apl').read_text(), 'fn main() -> Int { return missing }']:
+            native = self.emit(src)
+            client = sp.run([sys.executable,'apl.py','emit-rust',self.source],capture_output=True,text=True)
+            self.assertEqual((client.returncode,client.stdout,client.stderr),
+                             (native.returncode,native.stdout,native.stderr))

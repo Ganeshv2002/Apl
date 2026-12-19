@@ -394,84 +394,22 @@ def run(program, args=(), helpers=None, values=()):
     return env['result']
 
 
-def variable(key):
-    if '.' in key:
-        name, field = key.split('.')
-        return f'f{len(name)}_{name}_{field}'
-    return 'v_' + key
+def native_codegen(source, output=None):
+    """Build from the same immutable snapshot that Python verified."""
+    import subprocess
+    import tempfile
 
-
-def rust_expr(node):
-    if isinstance(node,Call):
-        return 'apl_'+node.token.text+'('+', '.join(map(rust_expr,node.args))+')'
-    word = node[0].text
-    if len(node) == 1:
-        return f'{int(word)}i64' if word.isdigit() else variable(word)
-    if word == 'if':
-        cmp, left, right = node[1]
-        return (f'if {rust_expr(left)} {cmp.text} {rust_expr(right)} '
-                f'{{ {rust_expr(node[2])} }} else {{ {rust_expr(node[3])} }}')
-    a, b = map(rust_expr, node[1:])
-    if word == 'min':
-        return f'std::cmp::min({a}, {b})'
-    method = {'+':'add', '-':'sub', '*':'mul', '/':'div'}[word]
-    return f'({a}).checked_{method}({b}).expect("arithmetic error")'
-
-
-def emit_rust(program):
-    lines = [emit_rust(helper).rstrip() for helper in program.helpers.values()]
-    params = ', '.join(variable(name)+': i64' for name in program.params)
-    lines.append('fn main() {' if program.name=='main' else f'fn apl_{program.name}({params}) -> i64 {{')
-
-    if program.inputs:
-        runtime = Path(__file__).with_name('compiler').joinpath('inputs.rs.txt').read_text()
-        lines.append(runtime.replace('COUNT',str(len(program.inputs))).rstrip())
-
-    def checks(clauses, code):
-        failures = []
-        i = 0
-        while i < len(clauses):
-            op, left, right = clauses[i]
-            i += 1
-            # Never evaluate a potentially trapping upper bound eagerly.
-            if i < len(clauses) and op.text == '>=' and len(left) == len(right) == 1:
-                upper, subject, limit = clauses[i]
-                if (upper.text == '<=' and len(subject) == len(limit) == 1
-                        and left[0].text == subject[0].text and NAME.fullmatch(left[0].text)
-                        and right[0].text.isdigit() and limit[0].text.isdigit()):
-                    failures.append(f'!({rust_expr(right)}..={rust_expr(limit)}).contains(&{rust_expr(left)})')
-                    i += 1
-                    continue
-            failures.append(f'!({rust_expr(left)} {op.text} {rust_expr(right)})')
-        if failures:
-            cond = ' || '.join(failures)
-            lines.append(f'    if {cond} {{ eprintln!("{code}"); std::process::exit(1); }}')
-
-    i = 0
-    while i < len(program.bindings):
-        count = program.groups.get(i,1)
-        group = program.bindings[i:i+count]
-        i += count
-        if count == 1:
-            name,node = group[0]
-            value = rust_expr(node)
-            if name in program.inputs:
-                value = f'apl_args.get({program.inputs.index(name)}).copied().unwrap_or({value})'
-            lines.append(f'    let {variable(name)} = {value};')
-            continue
-        names = ', '.join('v_'+name for name,_ in group)
-        lines.append(f'    let ({names}) = std::thread::scope(|scope| {{')
-        for name,node in group:
-            lines.append(f'        let h_{name} = scope.spawn(move || {rust_expr(node)});')
-        for name,_ in group:
-            lines.append(f'        let r_{name} = h_{name}.join();')
-        values = ', '.join(f'r_{name}.expect("concurrent task failed")' for name,_ in group)
-        lines.extend(['        ('+values+')','    });'])
-    checks(program.requires, 'E011')
-    lines.append(f'    let v_result = {rust_expr(program.value)};')
-    checks(program.ensures, 'E012')
-    lines.append('    println!("{}", v_result);' if program.name=='main' else '    v_result')
-    return '\n'.join(lines + ['}'])
+    with tempfile.TemporaryDirectory() as directory:
+        compiler = Path(directory)/'aplc'
+        snapshot = Path(directory)/'source.apl'
+        snapshot.write_bytes(source.encode('utf-8'))
+        entry = Path(__file__).resolve().parent/'compiler'/'aplc.rs'
+        # Compile in a private directory so stale binaries cannot affect a check.
+        result = subprocess.run(['rustc','--edition=2021',entry,'-o',compiler])
+        if result.returncode:
+            return result.returncode
+        args = ['emit-rust',snapshot] if output is None else ['build',snapshot,'-o',output]
+        return subprocess.run([compiler,*args]).returncode
 
 
 def inspect_program(program, source):
@@ -535,6 +473,8 @@ def main():
         parser.error('rename needs --from and --to')
     try:
         source = args.file.read_bytes().decode('utf-8')
+        if args.action == 'emit-rust':
+            return native_codegen(source)
         program = Parser(source).program()
         if args.action in ('verify','check'):
             from apl_verify import verify
@@ -549,11 +489,9 @@ def main():
             if report['status']!='proved':
                 return 1
             if args.output:
-                import subprocess
                 if args.output.resolve()==args.file.resolve() or (args.output.exists() and args.output.samefile(args.file)):
                     raise Error(Token('',1,1),'E009','Output would overwrite source')
-                return subprocess.run(['rustc','--edition=2021','-O','-','-o',args.output],
-                                      input=emit_rust(program),text=True).returncode
+                return native_codegen(source,args.output)
         elif args.action == 'run':
             try:
                 if any(not re.fullmatch(r'[+-]?[0-9]+',s) for s in args.args or []):
@@ -562,8 +500,6 @@ def main():
             except ValueError:
                 raise Error(Token('',1,1),'E029','Invalid integer input')
             print(run(program,values=values))
-        elif args.action == 'emit-rust':
-            print(emit_rust(program))
         elif args.action == 'inspect':
             print(json.dumps(inspect_program(program, source), sort_keys=True, separators=(',', ':')))
         elif args.action == 'rename':
