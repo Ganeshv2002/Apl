@@ -99,3 +99,19 @@ Classify the dominant observed friction as search, syntax, types, stale, proof, 
 Use verified upstream releases, pinned dependencies and isolated build directories. Check signatures against expected publisher keys and artifact digests. Record versions and licenses. Keep generated programs unprivileged with bounded execution and network access disabled by default. Separate evaluator credentials and fixtures from workers. Quarantine failed builds. Revert only the candidate patch in its isolated checkout. Preserve the last passing artifact and minimized failure.
 
 **Implemented now** — task selector, checklist mapping, compact telemetry reducer, test suite and example compiler. **Planned** — model adapters, automatic scheduling, sandbox enforcement, hidden evaluation, typed modules, concurrency and verification. The full checklist remains open until evidence exists.
+
+## A03 experiment · Which syntax should agents write?
+
+Start with one formal grammar. Use familiar operators for calculations and explicit words for behaviours such as cancellation. Accept natural language as task input. Resolve units, rounding, ordering and failure policy into typed requirements before compilation. An underspecified operation returns a structured ambiguity code. No runtime model call decides program meaning.
+
+Compare three experimental spellings before adopting any new grammar. The examples below illustrate a two-argument minimum after checked integer division. Only the first spelling currently runs.
+
+| Variant | Example |
+|---|---|
+| Conventional | `return min(pay * rate / 10000, cap)` |
+| Controlled English | `return the smaller of cap and the quotient of (pay times rate) by 10000` |
+| Hybrid | `return (pay * rate / 10000) capped_at cap` |
+
+Require all three parsers to produce the same canonical IR and the same overflow and rounding behaviour. Generate examples from shared trees. Test nested expressions, negatives, confusing names, renamed variables, changed caps and concurrent failure policies. No synonyms or open-ended prose in executable grammar. Compare unconstrained prose separately as a requirement translation step and charge its inference and validation cost.
+
+Use four small tasks (creation, editing, ambiguous inputs and cancellation), two models, three spellings and three fresh runs for 72 proposed trials separate from D04. Supply equivalent examples and matched diagnostic detail, randomize order and count guide tokens. Measure first-pass correctness, silent semantic errors, parser failures, repairs, tokens per acceptance and regressions after a fresh-agent edit. Retain one production syntax. Prefer the conventional spelling if differences are inconclusive. This is a design experiment, not a benchmark result.
