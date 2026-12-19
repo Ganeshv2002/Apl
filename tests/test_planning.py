@@ -17,6 +17,13 @@ class Planning(unittest.TestCase):
             blank[i] = True,blank[i][1]
         self.assertEqual(select(rows,blank,'status')['ready'],['A02','A03'])
 
+    def test_comparison_precedes_expansion(self):
+        rows, checks = load()
+        pending = {i:(i != 3,d) for i,(_,d) in checks.items()}
+        self.assertEqual(select(rows,pending)['id'],'A05')
+        self.assertEqual(select(rows,pending,'B01')['blocked_by'],['A05'])
+        self.assertEqual(select(rows,pending,'A05')['checks'],{'C03':checks[3][1]})
+
     def test_failures_count(self):
         b = dict(SAMPLE,run='2',outcome='failed',friction='search')
         self.assertEqual(summarize([SAMPLE,b]),summarize([b,SAMPLE]))

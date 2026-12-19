@@ -58,6 +58,8 @@ The Python front end parses APL and checks binding names. The interpreter evalua
 
 ## Roadmap
 
+Start with the [implementation plan and handoff](docs/implementation.md), [enhanced Rust comparison](docs/rust-comparison.md) and [agent context proposal](docs/context-design.md). Language extensions are proposals pending evidence.
+
 See the [80-item research checklist](docs/checklist.md). Typed helper functions and [incremental verification](#incremental-verification) are available. The current compiler supports scoped integer tasks and integer proofs. Ownership checking, async I/O and cancellation remain future work. The [current benchmarks](benchmarks/verified.md) cover payroll, invoices, scoped builds and incremental edits.
 
 ## Agent workflow

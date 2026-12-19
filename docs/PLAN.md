@@ -1,5 +1,7 @@
 # APL | Agent-first execution plan
-**19 December 2026 · Revision 1 · Research prototype**
+**19 December 2026 · Revision 2 · Research prototype**
+
+**Current priority.** Start with [the implementation handoff](implementation.md). Run [A05, the enhanced Rust comparison](rust-comparison.md), before extending syntax. The [context proposal](context-design.md) is a separate controlled experiment. The task selector tracks checklist progress. A negative or inconclusive decision pauses expansion even after A05 is recorded.
 
 ## Adopted design · Hybrid APL
 
@@ -17,7 +19,7 @@ Can independent coding agents produce and maintain correct concurrent services w
 
 **Start here.** Run `python3 tools/plan.py`. A01 freezes evaluation policy and fixtures. A02 (measurement) and A03 (grammar) can then proceed independently. Follow [the register](../plan/tasks.tsv) for exact dependencies and acceptance tests. Every [check](checklist.md) belongs to one package. Package IDs are stable. Order follows dependencies, even when a later release check must be specified early.
 
-## Baseline and evidence
+## Historical baseline and evidence
 
 At commit 81015d4 the Python parser, interpreter and Rust emitter support one integer function. Tested on x86-64 Linux with Python 3.12.16 and rustc 1.100.1. Both native examples matched the interpreter (42 and 400). The check command only checks syntax and names. An adjacent numeral and keyword in `let x=1return x` currently parse. A03 must specify the intended boundary. Native errors still use panic messages. No measured agent advantage, ownership proof, solver or concurrent runtime exists yet.
 
@@ -39,7 +41,7 @@ These are summaries of public studies, including preprints. The plan does not as
 
 | Stage | Packages | Deliverable and stopping condition |
 |---|---|---|
-| A · Reproduce | A01–A04 | Freeze the evaluator, cost ledger, grammar and diagnostic fixtures. Block comparisons if deliberate faults pass. |
+| A · Reproduce | A01–A05 | Compare current APL with enhanced Rust. Freeze the evaluator, cost ledger, grammar and diagnostic fixtures. Block comparisons if deliberate faults pass. |
 | B · Compile and locate | B01–B05 | Typed functions, native differential tests, modules and incremental context. Block changes if clean and cached results disagree. |
 | C · Restrict effects | C01–C03 | Define ownership, transferable values and a pure verified subset. Keep arbitrary foreign code outside the proof boundary. |
 | D · Run under load | D01–D04 | Structured tasks, bounded runtime, reference services and paired pilot. No speed claims from unequal load or semantics. |
@@ -62,7 +64,7 @@ These are summaries of public studies, including preprints. The plan does not as
 ## Language and runtime decisions
 
 - **Syntax.** One canonical formatter. Start with expressions, explicit types at boundaries, immutable locals and explicit failures. Compare short spelling with familiar syntax using multiple tokenizers before changing keywords.
-- **Compiler.** Keep a Python reference evaluator and emit safe Rust first. Separate parsing, name resolution, typed IR, ownership, effects and lowering. Share the language contract across engines and use independent arithmetic oracles to expose shared mistakes.
+- **Compiler.** Use a single production Rust front end. Keep a Python evaluator for the original subset and independent behavioral oracles. Separate parsing, name resolution, typed IR, ownership, effects and lowering. Share the language contract across engines and use independent arithmetic oracles to expose shared mistakes.
 - **Agent interface.** One versioned JSON protocol for check, inspect, impact, edit, verify and replay. Return the primary error and affected span first. Include related locations on request. Cache by source digest, transitive exports, compiler flags and toolchain. Never cache a success across a changed assumption.
 - **Memory.** Owned non-copy values move. A scoped borrow allows shared readers or one writer. Begin with owned task captures, explicit cleanup and restricted foreign interfaces. Reject unsupported lifetime patterns with a localized diagnostic.
 - **Concurrency.** Separate async I/O, CPU work and blocking work. Start with an established runtime after dependency review. Groups own all children. On error request sibling cancellation, join, then report errors in spawn order. Propagate the earliest deadline. A timeout cannot undo an acknowledged external write. Bound queues and test cancellation at every suspension point.
@@ -70,6 +72,8 @@ These are summaries of public studies, including preprints. The plan does not as
 - **Maintenance.** Persist a failing fixture before accepting a fix. Version diagnostics and migration rules. For changes to public types run consumer tests, cache invalidation tests and compatibility checks. Measure unrelated edits and regressions after a second agent takes over cold.
 
 ## Paired evaluation
+
+This later service pilot is separate from the early six-task A05 screening experiment.
 
 | ID | Task | Independent check |
 |---|---|---|
@@ -108,7 +112,7 @@ Classify the dominant observed friction as search, syntax, types, stale, proof, 
 
 Use verified upstream releases, pinned dependencies and isolated build directories. Check signatures against expected publisher keys and artifact digests. Record versions and licenses. Keep generated programs unprivileged with bounded execution and network access disabled by default. Separate evaluator credentials and fixtures from workers. Quarantine failed builds. Revert only the candidate patch in its isolated checkout. Preserve the last passing artifact and minimized failure.
 
-**Implemented now** — runtime integer contracts, JSON inspection, single-scope rename, task selector, checklist mapping, compact telemetry reducer, test suite and example compiler. **Planned** — model adapters, automatic scheduling, sandbox enforcement, hidden evaluation, typed modules, concurrency and verification. The full checklist remains open until evidence exists.
+See [current capabilities](implementation.md#what-is-already-implemented) and [usage](usage.md). Historical baselines above are retained for comparison.
 
 ## A03 experiment · Which syntax should agents write?
 
