@@ -22,4 +22,4 @@ Run `python3 benchmarks/run.py` then `python3 benchmarks/focus.py` from the same
 | Fresh build, 120 pairs | 70.886 ms | 70.544 ms | +0.48% | −2.48% to +4.01% |
 | Call, 100 pairs | 2.216 ns | 2.189 ns | +1.24% | −2.74% to +5.00% |
 
-The shorter 16-pair build sample showed +19.48%, which prompted a longer run. Both datasets are retained in benchmarks/results. Use the longer run for the two targeted metrics. Neither the timings nor intervals establish general language parity. The host adapts the emitted main function into a callable kernel. APL still has no user-defined function syntax.
+The shorter 16-pair build sample showed +19.48%, which prompted a longer run. Both datasets are retained in benchmarks/results. Use the longer run for the two targeted metrics. Neither the timings nor intervals establish general language parity. The host adapts the emitted main function into a callable kernel. This historical run predates user-defined functions.

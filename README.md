@@ -21,7 +21,7 @@ fn main() -> Int {
 
 The [payroll example](examples/payroll.apl) computes a contribution of 500 cents and applies a 400-cent cap. Both the interpreter and the native executable print `400`.
 
-[Build the compiler](#apl-03-native-compiler) · [Run benchmarks](benchmarks/README.md) · [Read the plan](docs/PLAN.md)
+[Usage guide](docs/usage.md) · [Build the compiler](#apl-03-native-compiler) · [Run benchmarks](benchmarks/README.md) · [Read the plan](docs/PLAN.md)
 
 This project is independent of the established APL array language.
 
@@ -50,7 +50,7 @@ build/aplc build examples/payroll.apl -o build/payroll
 
 ## What works today
 
-A single integer-returning main function supports immutable bindings, decimal literals of up to 19 digits, parentheses, binary arithmetic, min and line comments. Multiplication and division bind tighter than addition and subtraction. Division truncates toward zero. Intermediate results use checked signed 64-bit arithmetic. The payroll example is a synthetic arithmetic fixture.
+Integer helpers and one main function support immutable bindings, decimal literals of up to 19 digits, parentheses, binary arithmetic, min and line comments. Multiplication and division bind tighter than addition and subtraction. Division truncates toward zero. Intermediate results use checked signed 64-bit arithmetic. The payroll example is a synthetic arithmetic fixture.
 
 The Python front end parses APL and checks binding names. The interpreter evaluates the program. The experimental compiler emits Rust source. The check command validates arithmetic and declared contracts before code generation. Front-end errors use JSON on stderr. Generated binaries currently panic on arithmetic errors.
 
