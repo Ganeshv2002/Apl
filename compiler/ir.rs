@@ -18,6 +18,8 @@ pub struct Function {
     pub requires: Vec<Predicate>,
     pub ensures: Vec<Predicate>,
     pub result: Int,
+    pub return_keyword: usize,
+    pub return_span: std::ops::Range<usize>,
     pub calls: BTreeSet<String>,
     pub metadata: String,
     pub start: usize,

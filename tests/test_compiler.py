@@ -495,3 +495,14 @@ fn main() -> Int { return parallel(12) }"""
             self.assertEqual(len(json.loads(check(src.replace('pay / 20','pay / 10')).stdout)['reused']),4)
             next((Path(home)/'.apl-verified-v1').iterdir()).write_text('bad cache')
             self.assertEqual(len(json.loads(check(src).stdout)['verified']),4)
+
+    def test_agent_context(self):
+        from tools.agent import describe, revision
+        source=b'// note\nfn main() -> Int { let x = 3 return x + 2 // preserve\n}'
+        card=describe(self.compiler,source,'main')
+        self.assertEqual(card['calculation'],'x + 2')
+        self.assertEqual(card['revision'],revision(source))
+        self.assertEqual(card['authored'],{})
+        self.assertEqual(card['verification'],'not-run')
+        with self.assertRaises(ValueError):
+            describe(self.compiler,source,'missing')

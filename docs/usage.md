@@ -169,3 +169,7 @@ See the [compiler guide](compiler-foundation.md) for schemas, proof limits and t
 Run `build/aplc cached examples/functions.apl` twice. The second process reports reused functions. On Linux this opt-in mode keeps the last successful token snapshot per canonical path under ~/.apl-verified-v1. It rechecks changed declarations and transitive callers, even across restarts. The store is private to the user and may contain source tokens. Use only with a trusted account and HOME. A checksum detects accidental corruption. Anyone who controls the account can forge its cache. Clean check and build never trust it.
 
 The cache generation uses Linux file identities including change time for the driver and mapped Z3 library. This mode requires /proc and /usr/bin/sha256sum. Rebuilding the compiler invalidates prior entries. Each process still parses, resolves and lowers the source. Cache I/O may outweigh savings on small programs.
+
+### Compact agent context
+
+Run `python3 tools/agent.py context examples/functions.apl capped` from the repository root. It extracts the exact return expression, signature, contracts, effects and impact from a single compiler snapshot. The revision covers the entire file including comments. Authored metadata stays separate from derived facts. No proof is implied. Output defaults to 2,048 UTF-8 bytes. Increase --bytes for larger functions. Pass --compiler PATH before the command for a different native driver.

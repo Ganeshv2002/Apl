@@ -451,13 +451,16 @@ impl<'a> Parser<'a> {
         self.names.insert("result");
         let ensures=self.checks("ensures");
         self.names.remove("result");
+        let return_keyword=self.offset;
         self.take("return");
+        let begin=self.offset;
         let expr = self.expr(1,0);
+        let return_span=begin..self.previous_end;
         let end=self.offset+1;
         self.take("}");
         self.functions.insert(symbol.into(),Function{
             tokens:std::mem::take(&mut self.tokens),
-            signature,params,types,groups,requires,ensures,result:expr,
+            signature,params,types,groups,requires,ensures,result:expr,return_keyword,return_span,
             calls:std::mem::take(&mut self.calls),metadata:fields,start:first,end,
         });
         symbol.into()

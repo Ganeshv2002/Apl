@@ -95,9 +95,9 @@ pub fn deps(src:&str, p:&Program, map:&BTreeMap<String,Summary>, symbol:&str)->S
     let line=src[..f.start].matches('\n').count()+1;
     format!(concat!(r#"{{"schema":1,"symbol":{},"line":{},"bytes":[{},{}],"parameters":{},"returns":"Int","#,
         r#""calls":{},"callers":{},"dependencies":{},"recheck":{},"effects":{},"captures":[{}],"ownership":"immutable-copy","#,
-        r#""signature":{},"contracts":[{}],"context":{{{}}},"verification":"not-run"}}"#),
+        r#""return_keyword":{},"return_bytes":[{},{}],"signature":{},"contracts":[{}],"context":{{{}}},"verification":"not-run"}}"#),
         quote(symbol),line,f.start,f.end,strings(&f.types),strings(&f.calls),strings(&info.callers),
-        strings(&dependencies),strings(&affected),strings(&info.effects),captures,quote(&f.signature),contracts,f.metadata)
+        strings(&dependencies),strings(&affected),strings(&info.effects),captures,f.return_keyword,f.return_span.start,f.return_span.end,quote(&f.signature),contracts,f.metadata)
 }
 
 // Versioned, post-resolution interchange. Every integer expression carries
