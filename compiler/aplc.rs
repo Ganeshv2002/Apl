@@ -1,6 +1,10 @@
 // Native build path for APL's integer grammar. apl.py is the reference interpreter.
 mod proof;
 mod frontend;
+mod ir;
+mod backend;
+mod analysis;
+mod invariants;
 use std::{collections::{BTreeSet,BTreeMap}, env, fs, io::{BufRead,Write}, process::{self, Command, Stdio}};
 
 // Abort just this request. Unexpected panics are never treated as diagnostics.
@@ -35,11 +39,19 @@ type Cache = BTreeMap<String,Vec<String>>;
 
 fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()> {
     let src = fs::read_to_string(&args[2])?;
-    let frontend::Program { order, functions: funcs, records } = frontend::parse(&src);
+    let program=frontend::parse(&src);
+    let summaries=analysis::analyze(&src,&program);
+    match args[1].as_str() {
+        "rename"=>{print!("{}",frontend::rename(&src,&program,&args[3],&args[4]));return Ok(());}
+        "ir"=>{println!("{}",analysis::dump(&program));return Ok(());}
+        "deps"=>{println!("{}",analysis::deps(&src,&program,&summaries,&args[3]));return Ok(());}
+        _=>{}
+    }
+    let ir::Program { order, functions: funcs, records } = program;
     let main=&funcs["main"];
     let first=main.start;
     let fields=&main.metadata;
-    let rust=order.iter().map(|n|funcs[n].rust.as_str()).collect::<String>();
+    let emit=||order.iter().map(|n|backend::emit(n,&funcs[n])).collect::<String>();
     if args[1]=="context" {
         if order.len()>1 || !records.is_empty() {
             let entries=order.iter().map(|name| {
@@ -60,7 +72,9 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
         println!(r#"{{"schema":1,"symbol":"main","context":{{{fields}}},"line":{line},"code":{}}}"#,quote(&src[first..]));
         return Ok(());
     }
-    if args[1]=="emit-rust" { print!("{rust}"); return Ok(()); }
+    if args[1]=="emit-rust" { print!("{}",emit()); return Ok(()); }
+    let mut inferred=Vec::new();
+    let mut proofs=BTreeMap::new();
     let mut changed=BTreeSet::new();
     let mut verified=Vec::new();
     let mut reused=Vec::new();
@@ -68,24 +82,29 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     // its callers, including references in contracts and concurrent groups.
     for n in &order {
         let f=&funcs[n];
+        let proof=ir::lower(&src,f,&proofs);
         if cache.get(n)==Some(&f.tokens) && f.calls.is_disjoint(&changed) {
             reused.push(quote(n));
         } else {
-            f.proof.verify(&src,n!="main");
+            proof.verify(&src,n!="main");
+            inferred.extend(invariants::generate(&src,n,f,&funcs));
             changed.insert(n.clone());
             verified.push(quote(n));
         }
+        proofs.insert(n.clone(),proof);
     }
-    let inputs=main.proof.input_count();
+    let inputs=proofs["main"].input_count();
     let removed=cache.keys().filter(|n|!funcs.contains_key(*n)).map(|n|quote(n)).collect::<Vec<_>>();
     let report = format!(r#"{{"status":"proved","symbolic_inputs":{inputs},"verified":[{}],"reused":[{}],"removed":[{}]}}"#,
                           verified.join(","),reused.join(","),removed.join(","));
     if args[1]=="build" {
-        compile(args,&src,&rust)?;
+        compile(args,&src,&emit())?;
     }
     if session {
         *cache=funcs.into_iter().map(|(n,f)|(n,f.tokens)).collect();
         println!("{report}");
+    } else if args[1]=="invariants" {
+        println!(r#"{{"status":"proved","scope":"checked fixed folds","folds":[{}]}}"#,inferred.join(","));
     } else if args[1]=="check" {
         println!(r#"{{"status":"proved","symbolic_inputs":{inputs}}}"#);
     }
@@ -142,14 +161,16 @@ fn main() -> std::io::Result<()> {
             }
             std::io::stdout().flush()?;
         }
-    } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check")) ||
+    } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"ir"|"invariants")) ||
+              (args.len()==4 && args[1]=="deps") ||
+              (args.len()==5 && args[1]=="rename") ||
               (args.len()==5 && args[1]=="build" && args[3]=="-o") {
         if let Err(error)=dispatch(&args,&mut cache,false) {
             eprintln!("{error}");
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc check|session|context|emit-rust FILE | aplc build FILE -o OUTPUT");
+        eprintln!("Usage: aplc check|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

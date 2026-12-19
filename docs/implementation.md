@@ -1,6 +1,6 @@
 # General-purpose APL implementation plan
 
-**Keep Rust for code generation.** APL owns the language rules and proofs. Rust turns the generated program into a native executable. Changing the backend would leave the duplicate parsing work in place.
+**Keep Rust for code generation.** APL owns the language rules and proofs. Rust turns the generated program into a native executable. The [compiler guide](compiler-foundation.md) covers the shared front end and its limits.
 
 | Question | Current decision |
 |---|---|
@@ -26,13 +26,15 @@ Two limits matter for planning. Comparisons can control a branch but cannot be s
 
 | Area | Landed | Next |
 |---|---|---|
-| Native front end | [Parsing and declaration resolution](../compiler/frontend.rs) live outside the CLI driver. | Extract source-spanned syntax nodes and typed operations before emitting Rust or proof obligations. |
+| Native front end | [Parsing and declaration resolution](../compiler/frontend.rs) live outside the CLI driver. | Extend the [typed IR](../compiler/ir.rs) with control-flow and cleanup edges when new value types are approved. |
 | Code generation | Native Rust owns production emission. Python delegates executable builds after reference verification. | Keep the [old emitter](../tests/reference_codegen.py) frozen for differential tests only. |
-| Python compatibility | The interpreter, inspector, rename preview and independent verifier still parse the reference subset. | Expose versioned native operations and move CLI clients over one at a time. Preserve diagnostics and installation behavior. |
+| Python compatibility | Python consumes native IR. Native token spans drive rename previews. | Keep schema compatibility tests and independent oracles. |
 | Regression tests | [1,000 generated expressions](../tests/test_differential.py) exercise debug and optimized builds. | Add generated failing programs, normalized diagnostics and automatic failure reduction. |
 | Incremental verification | Edits invalidate direct and transitive callers. | Add typed dependency keys for layouts, contracts and effects. Require clean-build agreement before reusing more proofs. |
 
-## How we will approach loops
+## How we approach loops
+
+[Automatic inference](compiler-foundation.md#what-invariant-inference-guarantees) now covers five fixed-fold patterns. General loops remain experimental.
 
 Imagine a loop that adds two units per item. At the start of each iteration, the total must equal twice the number of processed items. That relationship is the **invariant**. The number of items left is the **termination measure**.
 

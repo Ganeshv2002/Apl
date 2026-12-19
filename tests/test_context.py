@@ -11,7 +11,10 @@ class Discovery(unittest.TestCase):
                           ('native concurrency','runtime.concurrency'),
                           ('compile time verification','compiler.verification'),
                           ('locate business rule','agent.context'),
-                          ('incremental proof cache','compiler.incremental')]:
+                          ('incremental proof cache','compiler.incremental'),
+                          ('typed intermediate representation','compiler.ir'),
+                          ('dependency retrieval','compiler.impact'),
+                          ('automatic invariants','compiler.invariants')]:
             card=locate('.',query)['items'][0]
             self.assertEqual(card['id'],key)
             self.assertFalse(card['unresolved'])

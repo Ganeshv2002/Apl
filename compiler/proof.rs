@@ -12,9 +12,9 @@ extern "C" {
     fn Z3_del_context(c:Ptr);
     fn Z3_eval_smtlib2_string(c:Ptr, text:*const c_char) -> *const c_char;
 }
-struct Solver(Ptr);
+pub(super) struct Solver(Ptr);
 impl Solver {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         // Z3 owns its buffers. Copy every response before the next query.
         unsafe {
             let config=Z3_mk_config();
@@ -23,7 +23,7 @@ impl Solver {
             Solver(ctx)
         }
     }
-    fn ask(&self, query:&str) -> String {
+    pub(super) fn ask(&self, query:&str) -> String {
         let input=CString::new(query).unwrap();
         unsafe {
             let ptr=Z3_eval_smtlib2_string(self.0,input.as_ptr());
@@ -36,8 +36,6 @@ impl Drop for Solver {
     fn drop(&mut self) { unsafe { Z3_del_context(self.0); } }
 }
 
-#[derive(Clone)]
-pub struct Expr { pub code:String, pub id:usize }
 #[derive(Clone)]
 enum Op {
     Literal(i64), Input(String,i64), Result,
@@ -87,7 +85,7 @@ impl Proof {
     // Instantiate an already proved helper at a call site. Its own requirements
     // become caller obligations. Its body supplies the exact result expression.
     // Safety of derived math and nested calls was established in the callee.
-    pub fn apply(&mut self,src:&str,pos:usize,helper:&Proof,args:&[Expr]) -> usize {
+    pub fn apply(&mut self,src:&str,pos:usize,helper:&Proof,args:&[usize]) -> usize {
         if self.nodes.len()+helper.nodes.len()>100_000 {
             fail(src,pos,"E024","Expanded proof exceeds the node budget");
         }
@@ -95,7 +93,7 @@ impl Proof {
         let mut params=args.iter();
         for i in (0..helper.post_start).chain(helper.post_end..helper.nodes.len()) {
             map[i]=match &helper.nodes[i].1 {
-                Op::Input(..)=>params.next().unwrap().id,
+                Op::Input(..)=>*params.next().unwrap(),
                 Op::Literal(n)=>self.number(pos,*n),
                 Op::Branch(op,a,b)=>self.branch(pos,op,map[*a],map[*b]),
                 Op::Otherwise=>self.otherwise(pos),

@@ -392,3 +392,90 @@ fn main() -> Int {
             client = sp.run([sys.executable,'apl.py','emit-rust',self.source],capture_output=True,text=True)
             self.assertEqual((client.returncode,client.stdout,client.stderr),
                              (native.returncode,native.stdout,native.stderr))
+
+    def query(self,action,source,*args):
+        self.source.write_text(source)
+        raw=sp.check_output([self.compiler,action,self.source,*args])
+        return json.loads(raw)
+
+    def test_native_ir_and_reference(self):
+        from reference_parser import Parser as Frozen
+        from apl import inspect_program
+        for path in sorted(Path('examples').glob('*.apl')):
+            src=path.read_text()
+            old=Frozen(src).program()
+            current=Parser(src).program()
+            self.assertEqual(inspect_program(old,src),inspect_program(current,src))
+            self.assertEqual(run(old),run(current))
+        info=self.query('ir',Path('examples/invoice.apl').read_text())
+        self.assertEqual(info['schema'],1)
+        due=info['functions'][0]
+        self.assertEqual(due['types'],['Invoice'])
+        self.assertEqual(due['value'][0::2][:2],['Int','if'])
+        self.assertEqual(due['value'][3][0],'Bool')
+        self.assertEqual(due['ensures'][0][0],'Bool')
+        self.assertEqual(due['params'],['bill.subtotal','bill.credit'])
+
+    def test_dependencies_and_captures(self):
+        src=Path('examples/functions.apl').read_text()
+        savings=self.query('deps',src,'savings')
+        self.assertEqual(savings['signature'],'fn savings(pay: Int) -> Int')
+        self.assertEqual(savings['contracts'],['requires pay >= 0','ensures result >= 0'])
+        self.assertEqual(savings['callers'],['capped'])
+        self.assertEqual(savings['recheck'],['capped','main','savings'])
+        self.assertEqual(savings['verification'],'not-run')
+        main=self.query('deps',src,'main')
+        self.assertEqual(main['dependencies'],['capped','premium','savings'])
+        self.assertEqual(main['effects'],['args','stdout'])
+        unknown=sp.run([self.compiler,'deps',self.source,'absent'],capture_output=True)
+        self.assertEqual(json.loads(unknown.stderr)['code'],'E031')
+        src="""// π
+fn floor_value() -> Int { return 0 }
+fn parallel(v: Int) -> Int {
+    concurrent { let a = v / 2 let b = v / 3 }
+    ensures result >= floor_value()
+    return a
+}
+fn main() -> Int { return parallel(12) }"""
+        report=self.query('deps',src,'parallel')
+        self.assertEqual(report['captures'],[['v']])
+        self.assertEqual(report['calls'],['floor_value'])
+        self.assertEqual(report['effects'],['scoped_threads'])
+        self.assertTrue(src.encode()[slice(*report['bytes'])].startswith(b'fn parallel'))
+        self.assertEqual(self.query('deps',src,'main')['effects'],['scoped_threads','stdout'])
+        self.assertEqual(self.query('deps',src,'floor_value')['recheck'],['floor_value','main','parallel'])
+        bad=src.replace('let b = v','let b = a')
+        self.source.write_text(bad)
+        err=sp.run([self.compiler,'ir',self.source],capture_output=True)
+        self.assertEqual(json.loads(err.stderr)['code'],'E005')
+
+    def test_fold_inference_from_body(self):
+        src="""fn op(v: Int, x: Int) -> Int {
+            requires v >= 0 requires v <= 100 requires x >= 0 requires x <= 10
+            return EXPR
+        }
+        fn main() -> Int { let data = [1,2,3] return fold(data, 10, op) }"""
+        for expr,label in [('v + x','sum'),('x + v','sum'),('v - x','subtract'),
+                           ('x * v','product'),('min(v,x)','minimum'),('v + 3','stride'),
+                           ('v / 2','bounds-only'),('v + x + 1','bounds-only')]:
+            with self.subTest(expr=expr):
+                info=self.query('invariants',src.replace('EXPR',expr))
+                fold=info['folds'][0]
+                self.assertEqual(fold['pattern'],label)
+                self.assertEqual(fold['invariant'] is None,label=='bounds-only')
+                self.assertEqual(fold['length'],3)
+                self.assertEqual(fold['decreases'],'length - i')
+        self.source.write_text(src.replace('EXPR','v + x').replace('1,2,3','1,11,3'))
+        bad=sp.run([self.compiler,'invariants',self.source],capture_output=True)
+        self.assertNotEqual(bad.returncode,0)
+        self.assertFalse(bad.stdout)
+        self.assertEqual(json.loads(bad.stderr)['code'],'E011')
+
+    def test_scalar_rename_preserves_context(self):
+        src=Path('examples/payroll.apl').read_text().replace('let cap','// cap\n    let cap')
+        self.source.write_text(src)
+        updated=sp.check_output([self.compiler,'rename',self.source,'cap','ceiling'],text=True)
+        self.assertIn('// cap',updated)
+        self.assertEqual(src.split('fn main')[0],updated.split('fn main')[0])
+        self.assertEqual(run(Parser(updated).program()),400)
+        self.assertEqual(self.source.read_text(),src)

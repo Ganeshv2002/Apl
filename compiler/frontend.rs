@@ -1,16 +1,9 @@
-//! Source parsing and declaration resolution. Lowering is still inline.
-use super::{fail, quote, proof::{Proof, Expr}};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-
-pub(super) struct Program {
-    pub order: Vec<String>,
-    pub functions: BTreeMap<String, Function>,
-    pub records: BTreeMap<String, Vec<String>>,
-}
+//! Parse and resolve names once, without emitting backend code.
+use super::{fail,quote,ir::*};
+use std::collections::{BTreeMap,BTreeSet,HashSet};
 
 pub(super) fn parse(src: &str) -> Program {
-    let mut parser=Parser{tokens:Vec::new(),proof:Proof::default(),src,offset:0,token:"",names:HashSet::new(),
-                          records:BTreeMap::new(),objects:BTreeMap::new(),lists:BTreeMap::new(),functions:BTreeMap::new(),calls:BTreeSet::new()};
+    let mut parser=lexer(src);
     parser.advance();
     while parser.token=="record" {parser.record();}
     let mut order=vec![];
@@ -22,6 +15,40 @@ pub(super) fn parse(src: &str) -> Program {
     }
     parser.take("");
     Program { order, functions: parser.functions, records: parser.records }
+}
+
+fn lexer(src:&str)->Parser<'_> {
+    Parser{tokens:Vec::new(),src,offset:0,previous_end:0,token:"",names:HashSet::new(),
+                          records:BTreeMap::new(),objects:BTreeMap::new(),lists:BTreeMap::new(),functions:BTreeMap::new(),calls:BTreeSet::new()}
+}
+
+// Scalar, single-scope rename. Skip metadata, strings and comments and
+// check the entire preview with the same production front end.
+pub fn rename(src:&str,p:&Program,old:&str,new:&str)->String {
+    let f=&p.functions["main"];
+    let mut names=f.groups.iter().flatten().map(|b|b.name.as_str());
+    if p.order.len()!=1 || !p.records.is_empty() || names.clone().any(|n|n.contains('.')) ||
+        !names.clone().any(|n|n==old) || names.any(|n|n==new) ||
+        !identifier(new) || !new.bytes().all(|b|b.is_ascii_alphanumeric() || b==b'_') || reserved(new) {
+        fail(src,0,"E013","Invalid scalar rename or name collision");
+    }
+    let mut scan=lexer(src);
+    scan.offset=f.start;
+    let mut result=String::new();
+    let mut cursor=0;
+    scan.advance();
+    while !scan.token.is_empty() {
+        if scan.token==old {
+            result.push_str(&src[cursor..scan.offset]);
+            result.push_str(new);
+            cursor=scan.offset+old.len();
+        }
+        scan.advance();
+    }
+    result.push_str(&src[cursor..]);
+    let preview=parse(&result);
+    super::analysis::analyze(&result,&preview);
+    result
 }
 
 fn skip_space(mut rest:&str) -> &str {
@@ -36,17 +63,6 @@ fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
 }
 
-pub(super) struct Function {
-    pub(super) tokens:Vec<String>,
-    pub(super) proof:Proof,
-    types:Vec<String>,
-    pub(super) calls:BTreeSet<String>,
-    pub(super) rust:String,
-    pub(super) metadata:String,
-    pub(super) start:usize,
-    pub(super) end:usize,
-}
-
 fn reserved(name:&str) -> bool {
     matches!(name,"fold"|"len"|"if"|"else"|"record"|"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input")
 }
@@ -59,8 +75,8 @@ struct Parser<'a> {
     lists:BTreeMap<String,usize>,
     calls:BTreeSet<String>,
     src: &'a str,
-    proof: Proof,
     offset: usize,
+    previous_end: usize,
     token: &'a str,
     names: HashSet<&'a str>,
 }
@@ -68,6 +84,7 @@ struct Parser<'a> {
 impl<'a> Parser<'a> {
     fn advance(&mut self) -> &'a str {
         let prev = self.token;
+        self.previous_end=self.offset+prev.len();
         self.tokens.push(prev.to_owned());
         let rest=skip_space(&self.src[self.offset + prev.len()..]);
         self.offset = self.src.len() - rest.len();
@@ -126,15 +143,16 @@ impl<'a> Parser<'a> {
         fields
     }
 
-    fn field(&self,name:&str,field:&str) -> Expr {
-        let key=format!("{name}.{field}");
-        let Some(&id)=self.proof.names.get(&key) else {
-            fail(self.src,self.offset,"E028","Unknown field");
-        };
-        Expr{code:variable(&key),id}
+    fn field(&self,name:&str,field:&str,pos:usize) -> Int {
+        if let Some(kind)=self.objects.get(name) {
+            if !self.records[kind].iter().any(|k| k==field) {
+                fail(self.src,self.offset,"E028","Unknown field");
+            }
+        }
+        Int{pos,kind:Kind::Read(format!("{name}.{field}"))}
     }
 
-    fn expr(&mut self, min: u8, depth: usize) -> Expr {
+    fn expr(&mut self, min: u8, depth: usize) -> Int {
         if depth > 256 { fail(self.src,self.offset,"E009","Expression too deep"); }
         let pos = self.offset;
         let word = self.advance();
@@ -151,10 +169,10 @@ impl<'a> Parser<'a> {
                 self.advance();
                 if word=="len" {
                     self.take(")");
-                    Expr{code:format!("{count}i64"),id:self.proof.number(pos,count as i64)}
+                    Int{pos,kind:Kind::Literal(count as i64)}
                 } else {
                     self.take(",");
-                    let mut acc=self.expr(1,depth+1);
+                    let acc=self.expr(1,depth+1);
                     self.take(",");
                     let reducer=self.token;
                     let Some(helper)=self.functions.get(reducer) else {
@@ -164,13 +182,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                     self.take(")");
                     self.calls.insert(reducer.into());
-                    for i in 0..count {
-                        let item=self.field(name,&i.to_string());
-                        let code=format!("apl_{reducer}({}, {})",acc.code,item.code);
-                        let id=self.proof.apply(self.src,pos,&self.functions[reducer].proof,&[acc,item]);
-                        acc=Expr{code,id};
-                    }
-                    acc
+                    Int{pos,kind:Kind::Fold{list:name.into(),count,initial:Box::new(acc),reducer:reducer.into()}}
                 }
             }
             s if self.lists.contains_key(s)=>{
@@ -179,26 +191,28 @@ impl<'a> Parser<'a> {
                     .unwrap_or_else(||fail(self.src,self.offset,"E030","Expected in-range literal index"));
                 self.advance();
                 self.take("]");
-                self.field(s,&index.to_string())
+                self.field(s,&index.to_string(),pos)
             }
             "if" => {
                 let a=self.expr(1,depth+1);
                 if !matches!(self.token,"=="|"!="|"<"|">"|"<="|">=") {
                     fail(self.src,self.offset,"E010","Expected a comparison");
                 }
+                let test_op=self.offset;
                 let op=self.advance();
                 let b=self.expr(1,depth+1);
+                let test_end=self.previous_end;
                 self.take("{");
-                self.proof.branch(pos,op,a.id,b.id);
+
                 let yes=self.expr(1,depth+1);
                 self.take("}");
                 self.take("else");
                 self.take("{");
-                self.proof.otherwise(pos);
+
                 let no=self.expr(1,depth+1);
                 self.take("}");
-                Expr{code:format!("if {} {op} {} {{ {} }} else {{ {} }}",a.code,b.code,yes.code,no.code),
-                     id:self.proof.choose(pos,yes.id,no.id)}
+                let test=Predicate{pos:test_op,span:pos..test_end,op:op.into(),left:a,right:b};
+                Int{pos,kind:Kind::Select(Box::new(test),Box::new(yes),Box::new(no))}
             }
             "min" => {
                 self.take("(");
@@ -206,7 +220,7 @@ impl<'a> Parser<'a> {
                 self.take(",");
                 let y = self.expr(1,depth+1);
                 self.take(")");
-                Expr{code:format!("std::cmp::min({}, {})",x.code,y.code),id:self.proof.math(pos,"min",x.id,y.id)}
+                Int::binary(pos,"min",x,y)
             }
             s if identifier(s) && self.token=="("=>{
                 if !self.functions.contains_key(s) {
@@ -226,9 +240,10 @@ impl<'a> Parser<'a> {
                             if self.objects.get(self.token)!=Some(&kind) {
                                 fail(self.src,self.offset,"E028","Expected matching record argument");
                             }
+                            let arg_pos=self.offset;
                             let object=self.advance();
                             for field in &self.records[&kind] {
-                                args.push(self.field(object,field));
+                                args.push(self.field(object,field,arg_pos));
                             }
                         }
                         index+=1;
@@ -240,45 +255,43 @@ impl<'a> Parser<'a> {
                 let helper=&self.functions[s];
                 if helper.types.len()!=index {fail(self.src,pos,"E022","Wrong argument count");}
                 self.calls.insert(s.into());
-                let id=self.proof.apply(self.src,pos,&helper.proof,&args);
-                let values=args.iter().map(|v|v.code.as_str()).collect::<Vec<_>>().join(", ");
-                Expr{code:format!("apl_{s}({values})"),id}
+                Int{pos,kind:Kind::Call(s.into(),args)}
             }
             s if self.objects.contains_key(s)=>{
                 if self.token!="." {fail(self.src,pos,"E028","Expected field selection");}
                 self.advance();
-                let value=self.field(s,self.token);
+                let value=self.field(s,self.token,pos);
                 self.advance();
                 value
             }
-            s if self.names.contains(s) => Expr{code:format!("v_{s}"),id:self.proof.names[s]},
+            s if self.names.contains(s) => Int{pos,kind:Kind::Read(s.into())},
             s if identifier(s) => fail(self.src,pos,"E005","Unknown binding"),
             s if s.starts_with(|c: char| c.is_ascii_digit()) => {
                 match s.parse::<i64>() {
-                    Ok(n) if s.len() <= 19 => Expr{code:format!("{n}i64"),id:self.proof.number(pos,n)},
+                    Ok(n) if s.len() <= 19 => Int{pos,kind:Kind::Literal(n)},
                     _ => fail(self.src,pos,"E004","Integer literal out of range"),
                 }
             }
             _ => fail(self.src,pos,"E006","Expected integer expression"),
         };
+        let mut chain=depth;
         loop {
-            let (prec,method) = match self.token {
-                "+" => (1,"add"), "-" => (1,"sub"), "*" => (2,"mul"), "/" => (2,"div"),
-                _ => break,
-            };
+            let prec=match self.token {"+"|"-"=>1,"*"|"/"=>2,_=>break};
             if prec < min { break; }
             let op_pos=self.offset;
             let symbol=self.advance();
             let rhs = self.expr(prec+1,depth+1);
-            left = Expr{code:format!("({}).checked_{method}({}).expect(\"arithmetic error\")",left.code,rhs.code),
-                        id:self.proof.math(op_pos,symbol,left.id,rhs.id)};
+            chain+=1;
+            if chain>256 {fail(self.src,op_pos,"E009","Expression too deep");}
+            left=Int::binary(op_pos,symbol,left,rhs);
         }
         left
     }
 
-    fn checks(&mut self, keyword: &str, code: &str) -> String {
+    fn checks(&mut self, keyword: &str) -> Vec<Predicate> {
         let mut clauses = Vec::new();
         while self.token == keyword {
+            let start=self.offset;
             self.advance();
             let left = self.expr(1,0);
             if !matches!(self.token, "<"|">"|"<="|">="|"=="|"!=") {
@@ -287,28 +300,9 @@ impl<'a> Parser<'a> {
             let pos=self.offset;
             let op = self.advance();
             let right = self.expr(1,0);
-            self.proof.guard(pos,op,left.id,right.id,keyword=="ensures");
-            clauses.push((left.code,op,right.code));
+            clauses.push(Predicate{pos,span:start..self.previous_end,op:op.into(),left,right});
         }
-        let mut conditions = Vec::new();
-        let mut i=0;
-        while i < clauses.len() {
-            let (var,op,lo) = &clauses[i];
-            // Only combine adjacent checks on the same immutable value with
-            // literal bounds. An arbitrary expression might trap if evaluated early.
-            if let Some((var2,"<=",hi)) = clauses.get(i+1) {
-                if *op == ">=" && var == var2 && var.starts_with("v_")
-                    && literal(lo) && literal(hi) {
-                    conditions.push(format!("!({lo}..={hi}).contains(&{var})"));
-                    i+=2;
-                    continue;
-                }
-            }
-            conditions.push(format!("!({var} {op} {lo})"));
-            i+=1;
-        }
-        if conditions.is_empty() { return String::new(); }
-        format!("    if {} {{ eprintln!(\"{code}\"); std::process::exit(1); }}\n",conditions.join(" || "))
+        clauses
     }
 
     fn function(&mut self) -> String {
@@ -367,19 +361,15 @@ impl<'a> Parser<'a> {
                 };
                 self.advance();
                 for key in keys {
-                    let id=self.proof.input(pos,&key,0);
-                    params.push(format!("{}: i64",variable(&key)));
-                    self.proof.names.insert(key,id);
+                    params.push((key,pos));
                 }
                 if self.token!="," {break;}
                 self.advance();
             }
         }
         for token in [")","->","Int","{"] {self.take(token);}
-        let mut out = if symbol=="main" {String::from("fn main() {\n")}
-                      else {format!("fn apl_{symbol}({}) -> i64 {{\n",params.join(", "))};
-        let header=out.len();
-        let mut input_index=0;
+        let signature=self.src[first..self.previous_end-1].trim_end().to_string();
+        let mut groups=Vec::new();
         while matches!(self.token,"let"|"input"|"concurrent") {
             let concurrent = self.token=="concurrent";
             if concurrent { self.advance(); self.take("{"); }
@@ -407,8 +397,7 @@ impl<'a> Parser<'a> {
                         if size==64 || self.token=="]" {fail(self.src,self.offset,"E030","Expected 1 to 64 elements");}
                         let item=self.expr(1,0);
                         let key=format!("{name}.{size}");
-                        out.push_str(&format!("    let {} = {};\n",variable(&key),item.code));
-                        self.proof.names.insert(key,item.id);
+                        groups.push(vec![Binding::local(key,item)]);
                         size+=1;
                         if self.token!="," {break;}
                         self.advance();
@@ -433,8 +422,7 @@ impl<'a> Parser<'a> {
                     }
                     self.take("}");
                     for (key,value) in fields {
-                        out.push_str(&format!("    let {} = {};\n",variable(&key),value.code));
-                        self.proof.names.insert(key,value.id);
+                        groups.push(vec![Binding::local(key,value)]);
                     }
                     self.objects.insert(name.into(),kind.into());
                     self.names.insert(name);
@@ -443,19 +431,10 @@ impl<'a> Parser<'a> {
                 }
                 let literal_default=self.token.as_bytes().first().is_some_and(u8::is_ascii_digit);
                 let expr=self.expr(1,0);
-                let id=if input {
-                    if !literal_default {fail(self.src,pos,"E019","Input requires a literal default");}
-                    let n=expr.code.strip_suffix("i64").and_then(|x|x.parse::<i64>().ok())
-                        .unwrap_or_else(||fail(self.src,pos,"E019","Input requires a literal default"));
-                    self.proof.input(pos,name,n)
-                } else {expr.id};
-                self.proof.names.insert(name.into(),id);
-                let code=if input {
-                    let value=format!("apl_args.get({input_index}).copied().unwrap_or({})",expr.code);
-                    input_index+=1;
-                    value
-                } else {expr.code};
-                pending.push((name,code));
+                if input && (!literal_default || !matches!(expr.kind,Kind::Literal(_))) {
+                    fail(self.src,pos,"E019","Input requires a literal default");
+                }
+                pending.push((name,Binding{name:name.into(),value:expr,input}));
                 if !concurrent { break; }
             }
             if constructed {continue;}
@@ -464,56 +443,23 @@ impl<'a> Parser<'a> {
                     fail(self.src,self.offset,"E016","Expected 2 to 8 independent bindings");
                 }
                 self.take("}");
-                let names=pending.iter().map(|(n,_)|format!("v_{n}")).collect::<Vec<_>>().join(", ");
-                out.push_str(&format!("    let ({names}) = std::thread::scope(|scope| {{\n"));
-                for (n,val) in &pending {
-                    out.push_str(&format!("        let h_{n} = scope.spawn(move || {val});\n"));
-                }
-                for (n,_) in &pending {
-                    out.push_str(&format!("        let r_{n} = h_{n}.join();\n"));
-                }
-                let values=pending.iter().map(|(n,_)|format!("r_{n}.expect(\"concurrent task failed\")")).collect::<Vec<_>>().join(", ");
-                out.push_str(&format!("        ({values})\n    }});\n"));
-            } else {
-                let (name,value) = &pending[0];
-                out.push_str(&format!("    let v_{name} = {value};\n"));
             }
-            self.names.extend(pending.into_iter().map(|(n,_)|n));
+            self.names.extend(pending.iter().map(|(n,_)|*n));
+            groups.push(pending.into_iter().map(|(_,b)|b).collect());
         }
-        if input_index>0 {
-            out.insert_str(header,&include_str!("inputs.rs.txt").replace("COUNT",&input_index.to_string()));
-        }
-        out.push_str(&self.checks("requires","E011"));
-        self.proof.begin_post();
+        let requires=self.checks("requires");
         self.names.insert("result");
-        let post = self.checks("ensures","E012");
+        let ensures=self.checks("ensures");
         self.names.remove("result");
-        self.proof.end_post();
         self.take("return");
         let expr = self.expr(1,0);
-        self.proof.result=expr.id;
-        let value=expr.code;
         let end=self.offset+1;
         self.take("}");
-        out.push_str(&format!("    let v_result = {value};\n{post}"));
-        if symbol=="main" {out.push_str("    println!(\"{}\", v_result);\n}\n");}
-        else {out.push_str("    v_result\n}\n");}
         self.functions.insert(symbol.into(),Function{
             tokens:std::mem::take(&mut self.tokens),
-            proof:std::mem::take(&mut self.proof), types,
-            calls:std::mem::take(&mut self.calls),rust:out,metadata:fields,start:first,end,
+            signature,params,types,groups,requires,ensures,result:expr,
+            calls:std::mem::take(&mut self.calls),metadata:fields,start:first,end,
         });
         symbol.into()
     }
-}
-
-fn variable(key:&str) -> String {
-    match key.split_once('.') {
-        Some((name,field))=>format!("f{}_{name}_{field}",name.len()),
-        None=>format!("v_{key}"),
-    }
-}
-
-fn literal(s: &str) -> bool {
-    s.strip_suffix("i64").is_some_and(|x| x.parse::<i64>().is_ok())
 }

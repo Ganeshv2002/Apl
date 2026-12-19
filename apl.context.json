@@ -26,14 +26,16 @@
         "rate = 10001"
       ],
       "compiler/frontend.rs": [
-        "self.checks(\"requires\"",
+        "self.checks(\"requires\""
+      ],
+      "compiler/backend.rs": [
         "let v_result = {value}"
       ]
     }
   },
   "compiler.bounds": {
     "functionality": "Combine adjacent inclusive literal bounds on an immutable variable into one range test.",
-    "architecture": "Native Parser::checks emits ordered predicates. A frozen test oracle checks the original subset.",
+    "architecture": "The Rust backend combines adjacent literal guards. The frozen test oracle checks the original subset.",
     "intent": "Avoid premature evaluation of a trapping expression. Range construction eagerly evaluates both endpoints.",
     "business": "Preserve first-failure semantics. A rejected precondition reports E011 even if a later expression would divide by zero.",
     "aliases": [
@@ -48,15 +50,15 @@
       "tests/test_compiler.py": [
         "requires x <= 1 / 0"
       ],
-      "compiler/frontend.rs": [
-        "fn checks(",
-        "&& literal(lo)",
-        "conditions.push(format!(\"!({lo}"
-      ],
       "tests/reference_codegen.py": [
         "def checks(clauses",
         "and right[0].text.isdigit()",
         "failures.append(f'!({rust_expr(right)}"
+      ],
+      "compiler/backend.rs": [
+        "fn checks(",
+        "&& literal(lo)",
+        "conditions.push(format!(\"!({lo}"
       ]
     }
   },
@@ -87,16 +89,19 @@
   },
   "agent.rename": {
     "functionality": "Preview a binding rename and reparse it.",
-    "architecture": "Python CLI -> token substitution -> parser. Single scope only.",
+    "architecture": "Rust token spans and scalar binding resolution drive the rename preview. Python delegates to the same compiler.",
     "intent": "Avoid editing unrelated comments or partial identifiers.",
     "business": "Reject collisions and reserved words. Preserve source until the caller applies the preview.",
     "anchors": {
       "apl.py": [
-        "def rename(",
-        "updated = TOKEN.sub"
+        "def rename("
       ],
       "tests/test_hybrid.py": [
         "def test_rename("
+      ],
+      "compiler/frontend.rs": [
+        "pub fn rename(",
+        "let preview=parse("
       ]
     }
   },
@@ -138,7 +143,7 @@
         "def test_native_gate_before_backend("
       ],
       "compiler/aplc.rs": [
-        "f.proof.verify("
+        "proof.verify("
       ]
     }
   },
@@ -157,9 +162,6 @@
       "overlap"
     ],
     "anchors": {
-      "apl.py": [
-        "self.names.update(pending)"
-      ],
       "examples/parallel.apl": [
         "return savings"
       ],
@@ -167,7 +169,12 @@
         "def test_concurrency("
       ],
       "compiler/frontend.rs": [
-        "!(2..=8)",
+        "!(2..=8)"
+      ],
+      "compiler/analysis.rs": [
+        "summary.captures.push"
+      ],
+      "compiler/backend.rs": [
         "scope.spawn(move",
         "h_{n}.join()"
       ]
@@ -175,7 +182,7 @@
   },
   "agent.context": {
     "functionality": "Locate code by functionality, architecture, business rule and intent.",
-    "architecture": "Native context blocks attach to main. Project search ranks metadata, aliases and source evidence in the Python CLI.",
+    "architecture": "Native context blocks attach to functions. The deps command computes callers and impact. Python ranks project evidence.",
     "intent": "Provide bounded, deterministic discovery across languages and flag stale anchors.",
     "business": "Agents can trace contribution limits from policy to source. Metadata is untrusted and has no runtime effect.",
     "aliases": [
@@ -229,6 +236,69 @@
         "type Cache =",
         "f.calls.is_disjoint",
         "*cache=funcs.into_iter()"
+      ]
+    }
+  },
+  "compiler.ir": {
+    "functionality": "Resolve typed intermediate representation and validate the program before code generation.",
+    "architecture": "One Rust parser feeds IR validation, proof lowering, code generation and the Python client.",
+    "intent": "Keep both engines aligned and separate predicates from integer values.",
+    "business": "Reject sibling reads and preserve evaluation order before accepting a calculation.",
+    "aliases": [
+      "single parser",
+      "typed IR"
+    ],
+    "anchors": {
+      "compiler/ir.rs": [
+        "pub struct Predicate",
+        "pub enum Kind",
+        "pub fn lower("
+      ],
+      "compiler/analysis.rs": [
+        "pub fn analyze("
+      ],
+      "apl.py": [
+        "def request(self, action"
+      ]
+    }
+  },
+  "compiler.impact": {
+    "functionality": "Trace transitive callers, dependency impact, ownership and effects for one function.",
+    "architecture": "Traverse resolved calls in both directions including contracts, parallel groups and folds.",
+    "intent": "Expose affected declarations without sending the whole source.",
+    "business": "A change to a shared fee rule requires checking every dependent rule.",
+    "aliases": [
+      "effect summary",
+      "dependency retrieval"
+    ],
+    "anchors": {
+      "compiler/analysis.rs": [
+        "pub fn deps(",
+        "dep.callers.insert",
+        "summary.effects.extend"
+      ],
+      "tests/test_compiler.py": [
+        "def test_dependencies_and_captures"
+      ]
+    }
+  },
+  "compiler.invariants": {
+    "functionality": "Infer and check fold invariants from typed reducer bodies.",
+    "architecture": "Recognize exact recurrences and check symbolic initialization and preservation with Z3.",
+    "intent": "Keep unsupported reducers on explicit bounded verification.",
+    "business": "A prefix total must account for every item already processed.",
+    "aliases": [
+      "automatic invariants",
+      "loop patterns"
+    ],
+    "anchors": {
+      "compiler/invariants.rs": [
+        "fn infer(",
+        "fn induction(",
+        "pub fn generate("
+      ],
+      "tests/test_compiler.py": [
+        "def test_fold_inference_from_body"
       ]
     }
   }

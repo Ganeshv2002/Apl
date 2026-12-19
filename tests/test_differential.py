@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from apl import Parser, run
+from apl import run
+from reference_parser import Parser
 
 
 @unittest.skipUnless(shutil.which('rustc'), 'rustc unavailable')

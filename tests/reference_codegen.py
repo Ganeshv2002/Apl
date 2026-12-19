@@ -1,7 +1,8 @@
 """Frozen differential oracle for the original A05 subset only."""
 from pathlib import Path
 
-from apl import Call, NAME
+from apl import Call
+from reference_parser import NAME
 
 
 def variable(key):

@@ -153,4 +153,13 @@ Use unique context keys. Only main accepts input declarations. Each index is an 
 
 ## Compiler entry points
 
-Use the prebuilt native compiler for routine edits. The Python commands emit-rust and verify --output now compile a temporary native driver from the current Rust sources and pass it the same source snapshot. This requires rustc, a linker and Z3. It adds startup work to those compatibility commands. The standalone Python interpreter, check, inspect and rename still use the reference parser. The old Python emitter lives only in tests as a frozen comparison for the original language subset.
+The Python CLI uses the same native parser and semantic checks as aplc. It builds a private temporary driver once per process by default. For repeated calls, build the compiler as shown above and run `export APL_COMPILER="$PWD/build/aplc"` in your shell. Point this only at a trusted executable built from the same checkout. Rebuild after compiler edits or unset the variable to return to temporary builds.
+
+| Command | Result |
+|---|---|
+| `build/aplc ir examples/invoice.apl` | Typed representation in JSON |
+| `build/aplc deps examples/functions.apl savings` | Signature, rules, calls, affected functions, captures and effects |
+| `build/aplc invariants examples/batch.apl` | Checked fold summaries and decreasing measures |
+| `build/aplc rename examples/payroll.apl cap ceiling` | Scalar rename preview on stdout |
+
+See the [compiler guide](compiler-foundation.md) for schemas, proof limits and the ownership design.

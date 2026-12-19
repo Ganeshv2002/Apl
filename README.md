@@ -27,7 +27,7 @@ This project is independent of the established APL array language.
 
 ## Try the prototype
 
-Use Python 3.10+ and the system Z3 shared library (libz3-4 on Debian or Ubuntu). The native compiler additionally requires a recent stable rustc and linker. Linux x86-64 is the tested target.
+Use Python 3.10+, a recent stable rustc, a linker and the system Z3 shared library (libz3-4 on Debian or Ubuntu). The Python CLI uses the native parser. It builds a temporary compiler once per process unless APL_COMPILER points to a trusted matching executable. Linux x86-64 is the tested target.
 
 ```sh
 python3 apl.py check examples/hello.apl
@@ -44,6 +44,8 @@ Expect a JSON proof result, then 42 and 400. On Windows use `py -3` in place of 
 mkdir -p build
 rustc --edition=2021 -O compiler/aplc.rs -o build/aplc
 build/aplc check examples/payroll.apl
+build/aplc deps examples/functions.apl savings
+build/aplc invariants examples/batch.apl
 build/aplc build examples/payroll.apl -o build/payroll
 ./build/payroll
 ```
@@ -54,7 +56,7 @@ The [invoice](examples/invoice.apl), [safe division](examples/ratio.apl) and [ba
 
 Integer helpers and one main function support immutable bindings, decimal literals of up to 19 digits, parentheses, binary arithmetic, min and line comments. Multiplication and division bind tighter than addition and subtraction. Division truncates toward zero. Intermediate results use checked signed 64-bit arithmetic. The payroll example is a synthetic arithmetic fixture.
 
-The Python front end parses APL and checks binding names. The interpreter evaluates the program. The experimental compiler emits Rust source. The check command validates arithmetic and declared contracts before code generation. Front-end errors use JSON on stderr. Generated binaries currently panic on arithmetic errors.
+One Rust front end resolves source into a typed intermediate representation. Python interprets this representation and the compiler emits Rust source. See the [compiler guide](docs/compiler-foundation.md) for dependency queries, inferred fold invariants and ownership rules. The check command validates arithmetic and declared contracts before code generation. Front-end errors use JSON on stderr. Generated binaries currently panic on arithmetic errors.
 
 ## Roadmap
 
