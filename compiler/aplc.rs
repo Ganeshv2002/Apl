@@ -3,6 +3,7 @@ mod proof;
 mod frontend;
 mod ir;
 mod backend;
+mod cache;
 mod analysis;
 mod invariants;
 use std::{collections::{BTreeSet,BTreeMap}, env, fs, io::{BufRead,Write}, process::{self, Command, Stdio}};
@@ -47,7 +48,12 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
         "deps"=>{println!("{}",analysis::deps(&src,&program,&summaries,&args[3]));return Ok(());}
         _=>{}
     }
-    let ir::Program { order, functions: funcs, records } = program;
+    let persistent=if args[1]=="cached" {
+        let store=cache::Store::open(&args[2])?;
+        *cache=store.load(&program);
+        Some(store)
+    } else {None};
+    let ir::Program { order, functions: funcs, records } = &program;
     let main=&funcs["main"];
     let first=main.start;
     let fields=&main.metadata;
@@ -80,7 +86,7 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     let mut reused=Vec::new();
     // Definition order is topological. A changed dependency invalidates all
     // its callers, including references in contracts and concurrent groups.
-    for n in &order {
+    for n in order {
         let f=&funcs[n];
         let proof=ir::lower(&src,f,&proofs);
         if cache.get(n)==Some(&f.tokens) && f.calls.is_disjoint(&changed) {
@@ -100,8 +106,11 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     if args[1]=="build" {
         compile(args,&src,&emit())?;
     }
-    if session {
-        *cache=funcs.into_iter().map(|(n,f)|(n,f.tokens)).collect();
+    if let Some(store)=persistent {
+        store.save(&program)?;
+        println!("{report}");
+    } else if session {
+        *cache=program.functions.into_iter().map(|(n,f)|(n,f.tokens)).collect();
         println!("{report}");
     } else if args[1]=="invariants" {
         println!(r#"{{"status":"proved","scope":"checked fixed folds","folds":[{}]}}"#,inferred.join(","));
@@ -161,7 +170,7 @@ fn main() -> std::io::Result<()> {
             }
             std::io::stdout().flush()?;
         }
-    } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"ir"|"invariants")) ||
+    } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
               (args.len()==4 && args[1]=="deps") ||
               (args.len()==5 && args[1]=="rename") ||
               (args.len()==5 && args[1]=="build" && args[3]=="-o") {
@@ -170,7 +179,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc check|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build FILE -o OUTPUT");
+        eprintln!("Usage: aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

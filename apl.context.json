@@ -235,7 +235,7 @@
       "compiler/aplc.rs": [
         "type Cache =",
         "f.calls.is_disjoint",
-        "*cache=funcs.into_iter()"
+        "*cache=program.functions.into_iter()"
       ]
     }
   },
