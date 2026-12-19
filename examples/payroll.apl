@@ -1,8 +1,15 @@
-// Amounts are integer cents. The rate is in basis points.
+// intent Calculate a contribution in cents, rounding down and respecting the cap.
 fn main() -> Int {
     let pay = 10005
     let rate = 500
     let cap = 400
-    let contribution = pay * rate / 10000
-    return min(contribution, cap)
+
+    requires pay >= 0
+    requires rate >= 0
+    requires rate <= 10000
+    requires cap >= 0
+    ensures result >= 0
+    ensures result <= cap
+
+    return min(pay * rate / 10000, cap)
 }

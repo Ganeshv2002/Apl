@@ -37,3 +37,16 @@ See the [80-item research checklist](docs/checklist.md). The next milestone is t
 ## Agent workflow
 
 Use `python3 tools/plan.py` for one task, `python3 tools/plan.py status` for ready work, or pass an ID such as `B01` to inspect dependencies. See [the execution plan](docs/PLAN.md) for sequencing, experiments and release criteria. The [task register](plan/tasks.tsv) maps all 80 research checks to work packages.
+
+## Hybrid APL 0.2
+
+The [payroll example](examples/payroll.apl) demonstrates the five adopted design principles. Free text in `// intent` is untrusted metadata. The compiler never interprets it as code. Fixed English keywords specify checks. Arithmetic uses familiar operators. Integer contracts run in both engines. Structured tools inspect and rename bindings.
+
+```sh
+python3 apl.py inspect examples/payroll.apl
+python3 apl.py rename examples/payroll.apl --from cap --to limit
+```
+
+Inspect returns a JSON tree with a source digest. Rename prints a reparsed preview and leaves the input unchanged. Only one flat binding scope is supported. The names `requires`, `ensures` and `result` are now reserved.
+
+Execution order is bindings, then all `requires` checks (E011), then the return expression, then all `ensures` checks (E012) with `result` bound. Each clause compares two integers with one of `== != < <= > >=`. The first failed clause stops execution. Put arithmetic that depends on preconditions in the return expression. The check command validates grammar and names only. A passing run establishes the checked properties for that input alone.

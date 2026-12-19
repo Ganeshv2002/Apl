@@ -1,5 +1,7 @@
-"""APL 0.1 — expression compiler and reference interpreter."""
+"""APL 0.2 — expression compiler and reference interpreter."""
 import argparse
+import hashlib
+import operator
 import json
 import re
 import sys
@@ -7,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 MAX = 2**63 - 1
-TOKEN = re.compile(r'//[^\n]*|\s+|->|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|.')
+TOKEN = re.compile(r'//[^\n]*|\s+|->|<=|>=|==|!=|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|.')
 NAME = re.compile(r'[a-zA-Z_][a-zA-Z_0-9]*')
 PRECEDENCE = {'+': 1, '-': 1, '*': 2, '/': 2}
 
@@ -16,6 +18,18 @@ class Token(NamedTuple):
     text: str
     line: int
     column: int
+
+
+RESERVED = {'fn', 'main', 'Int', 'let', 'return', 'min', 'requires', 'ensures', 'result'}
+COMPARE = {'<': operator.lt, '<=': operator.le, '>': operator.gt,
+           '>=': operator.ge, '==': operator.eq, '!=': operator.ne}
+
+
+class Program(NamedTuple):
+    bindings: list
+    requires: list
+    ensures: list
+    value: tuple
 
 
 class Error(Exception):
@@ -59,18 +73,33 @@ class Parser:
         while self.current.text == 'let':
             self.take()
             name = self.take()
-            if not NAME.fullmatch(name.text) or name.text in ('let','return','fn','min','Int','main'):
+            if not NAME.fullmatch(name.text) or name.text in RESERVED:
                 raise Error(name, 'E002', 'Expected a non-reserved identifier')
             if name.text in self.names:
                 raise Error(name, 'E003', f'Duplicate binding {name.text}')
             self.take('=')
             statements.append((name.text, self.expr()))
             self.names.add(name.text)
+        pre = self.contracts('requires')
+        self.names.add('result')
+        post = self.contracts('ensures')
+        self.names.remove('result')
         self.take('return')
-        statements.append((None, self.expr()))
+        value = self.expr()
         self.take('}')
         self.take('')
-        return statements
+        return Program(statements, pre, post, value)
+
+    def contracts(self, keyword):
+        clauses = []
+        while self.current.text == keyword:
+            self.take()
+            left = self.expr()
+            op = self.take()
+            if op.text not in COMPARE:
+                raise Error(op, 'E010', 'Expected a comparison')
+            clauses.append((op, left, self.expr()))
+        return clauses
 
     def expr(self, minimum=1):
         tok = self.take()
@@ -118,11 +147,20 @@ def evaluate(node, env):
     return result
 
 
+def validate(clauses, env, code):
+    for op, left, right in clauses:
+        if not COMPARE[op.text](evaluate(left, env), evaluate(right, env)):
+            raise Error(op, code, 'Contract failed')
+
+
 def run(program):
     env = {}
-    for name, node in program:
+    for name, node in program.bindings:
         env[name] = evaluate(node, env)
-    return env[None]
+    validate(program.requires, env, 'E011')
+    env['result'] = evaluate(program.value, env)
+    validate(program.ensures, env, 'E012')
+    return env['result']
 
 
 def rust_expr(node):
@@ -138,23 +176,65 @@ def rust_expr(node):
 
 def emit_rust(program):
     lines = ['fn main() {']
-    for name, node in program:
-        value = rust_expr(node)
-        lines.append(f'    let v_{name} = {value};' if name else f'    println!("{{}}", {value});')
+
+    def checks(clauses, code):
+        for op, left, right in clauses:
+            cond = f'{rust_expr(left)} {op.text} {rust_expr(right)}'
+            lines.append(f'    if !({cond}) {{ eprintln!("{code}"); std::process::exit(1); }}')
+
+    for name, node in program.bindings:
+        lines.append(f'    let v_{name} = {rust_expr(node)};')
+    checks(program.requires, 'E011')
+    lines.append(f'    let v_result = {rust_expr(program.value)};')
+    checks(program.ensures, 'E012')
+    lines.append('    println!("{}", v_result);')
     return '\n'.join(lines + ['}'])
+
+
+def inspect_program(program, source):
+    def tree(node):
+        word = node[0].text
+        if len(node) == 1:
+            return int(word) if word.isdigit() else word
+        return [word, tree(node[1]), tree(node[2])]
+    return dict(schema=1, revision=hashlib.sha256(source.encode()).hexdigest(),
+                intent=[line.strip()[len('// intent '):].strip() for line in source.split('\n')
+                        if line.strip().startswith('// intent ')],
+                bindings=[[name, tree(node)] for name, node in program.bindings],
+                requires=list(map(tree, program.requires)), ensures=list(map(tree, program.ensures)),
+                returns='Int', value=tree(program.value))
+
+
+def rename(source, program, old, new):
+    # With a single flat scope, every token matching a declared name resolves to it.
+    names = dict(program.bindings)
+    if old not in names or not NAME.fullmatch(new) or new in RESERVED or new in names:
+        raise Error(Token(old, 1, 1), 'E013', 'Invalid rename or name collision')
+    updated = TOKEN.sub(lambda m: new if m.group() == old else m.group(), source)
+    Parser(updated).program()
+    return updated
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['run', 'check', 'emit-rust'])
+    parser.add_argument('action', choices=['run', 'check', 'emit-rust', 'inspect', 'rename'])
     parser.add_argument('file', type=Path)
+    parser.add_argument('--from', dest='old')
+    parser.add_argument('--to', dest='new')
     args = parser.parse_args()
+    if args.action == 'rename' and not (args.old and args.new):
+        parser.error('rename needs --from and --to')
     try:
-        program = Parser(args.file.read_text(encoding='utf-8')).program()
+        source = args.file.read_bytes().decode('utf-8')
+        program = Parser(source).program()
         if args.action == 'run':
             print(run(program))
         elif args.action == 'emit-rust':
             print(emit_rust(program))
+        elif args.action == 'inspect':
+            print(json.dumps(inspect_program(program, source), sort_keys=True, separators=(',', ':')))
+        elif args.action == 'rename':
+            sys.stdout.write(rename(source, program, args.old, args.new))
         else:
             print('{"ok":true}')
     except (Error, OSError, UnicodeError, RecursionError) as exc:

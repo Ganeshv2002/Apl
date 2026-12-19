@@ -1,6 +1,16 @@
 # APL | Agent-first execution plan
 **19 December 2026 · Revision 1 · Research prototype**
 
+## Adopted design · Hybrid APL
+
+1. Natural language records intent. Treat text in `// intent` as untrusted metadata. It cannot change execution.
+2. Controlled English defines behaviour. Each keyword has a single grammar and evaluation order.
+3. Mathematical notation expresses computation. Use familiar operators and checked, deterministic arithmetic.
+4. Types and contracts define correctness obligations. Keep runtime checks distinct from proofs.
+5. Structured semantic operations let agents inspect and modify a program without rewriting unrelated source.
+
+The 0.2 prototype applies these principles to a single integer function. See the payroll example in the project and README for current limits. The evaluation remains open. These principles are design decisions, not measured improvements.
+
 ## Decision to make
 
 Can independent coding agents produce and maintain correct concurrent services with fewer total tokens in APL than in Rust with comparable tools? Require predictable behaviour and measure native cost separately. The first deliverable is a repeatable comparison. The second is the smallest language that improves the result. No routine human decisions are on the execution path.
@@ -98,13 +108,13 @@ Classify the dominant observed friction as search, syntax, types, stale, proof, 
 
 Use verified upstream releases, pinned dependencies and isolated build directories. Check signatures against expected publisher keys and artifact digests. Record versions and licenses. Keep generated programs unprivileged with bounded execution and network access disabled by default. Separate evaluator credentials and fixtures from workers. Quarantine failed builds. Revert only the candidate patch in its isolated checkout. Preserve the last passing artifact and minimized failure.
 
-**Implemented now** — task selector, checklist mapping, compact telemetry reducer, test suite and example compiler. **Planned** — model adapters, automatic scheduling, sandbox enforcement, hidden evaluation, typed modules, concurrency and verification. The full checklist remains open until evidence exists.
+**Implemented now** — runtime integer contracts, JSON inspection, single-scope rename, task selector, checklist mapping, compact telemetry reducer, test suite and example compiler. **Planned** — model adapters, automatic scheduling, sandbox enforcement, hidden evaluation, typed modules, concurrency and verification. The full checklist remains open until evidence exists.
 
 ## A03 experiment · Which syntax should agents write?
 
 Start with one formal grammar. Use familiar operators for calculations and explicit words for behaviours such as cancellation. Accept natural language as task input. Resolve units, rounding, ordering and failure policy into typed requirements before compilation. An underspecified operation returns a structured ambiguity code. No runtime model call decides program meaning.
 
-Compare three experimental spellings before adopting any new grammar. The examples below illustrate a two-argument minimum after checked integer division. Only the first spelling currently runs.
+Compare three experimental spellings when evaluating extensions to the hybrid grammar. The examples below illustrate a two-argument minimum after checked integer division. Only the first spelling currently runs.
 
 | Variant | Example |
 |---|---|
@@ -114,4 +124,4 @@ Compare three experimental spellings before adopting any new grammar. The exampl
 
 Require all three parsers to produce the same canonical IR and the same overflow and rounding behaviour. Generate examples from shared trees. Test nested expressions, negatives, confusing names, renamed variables, changed caps and concurrent failure policies. No synonyms or open-ended prose in executable grammar. Compare unconstrained prose separately as a requirement translation step and charge its inference and validation cost.
 
-Use four small tasks (creation, editing, ambiguous inputs and cancellation), two models, three spellings and three fresh runs for 72 proposed trials separate from D04. Supply equivalent examples and matched diagnostic detail, randomize order and count guide tokens. Measure first-pass correctness, silent semantic errors, parser failures, repairs, tokens per acceptance and regressions after a fresh-agent edit. Retain one production syntax. Prefer the conventional spelling if differences are inconclusive. This is a design experiment, not a benchmark result.
+Use four small tasks (creation, editing, ambiguous inputs and cancellation), two models, three spellings and three fresh runs for 72 proposed trials separate from D04. Supply equivalent examples and matched diagnostic detail, randomize order and count guide tokens. Measure first-pass correctness, silent semantic errors, parser failures, repairs, tokens per acceptance and regressions after a fresh-agent edit. Retain one production syntax. Keep the established hybrid grammar if differences are inconclusive. This is a design experiment, not a benchmark result.
