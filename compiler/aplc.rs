@@ -30,7 +30,12 @@ impl<'a> Parser<'a> {
             rest = &rest[rest.find('\n').unwrap_or(rest.len())..];
         }
         self.offset = self.src.len() - rest.len();
-        let n = if identifier(rest) {
+        let n = if let Some(tail) = rest.strip_prefix('"') {
+            match tail.find(['"', '\n']) {
+                Some(i) if tail.as_bytes()[i] == b'"' => i+2,
+                _ => fail(self.src,self.offset,"E015","Unclosed context string"),
+            }
+        } else if identifier(rest) {
             rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count()
         } else if rest.starts_with(|c: char| c.is_ascii_digit()) {
             rest.bytes().take_while(u8::is_ascii_digit).count()
@@ -122,8 +127,32 @@ impl<'a> Parser<'a> {
         format!("    if {} {{ eprintln!(\"{code}\"); std::process::exit(1); }}\n",conditions.join(" || "))
     }
 
-    fn emit(mut self) -> String {
+    fn emit(mut self) -> (String,String,usize) {
         self.advance();
+        let keys = ["functionality","architecture","intent","business"];
+        let mut meta = std::collections::BTreeMap::new();
+        if self.token == "context" {
+            self.advance();
+            self.take("{");
+            while self.token != "}" {
+                let field = self.token;
+                if !keys.contains(&field) || meta.contains_key(field) {
+                    fail(self.src,self.offset,"E015","Unknown or duplicate context field");
+                }
+                self.advance();
+                let val=self.token;
+                if !val.starts_with('"') || val[1..val.len()-1].trim().is_empty() {
+                    fail(self.src,self.offset,"E015","Expected nonempty quoted context");
+                }
+                meta.insert(field,&val[1..val.len()-1]);
+                self.advance();
+            }
+            if meta.len()!=4 { fail(self.src,self.offset,"E015","Context needs all four fields"); }
+            self.advance();
+        }
+        let first = self.offset;
+        let fields=meta.iter().map(|(k,v)|format!("\"{k}\":{}",quote(v))).collect::<Vec<_>>().join(",");
+
         for token in ["fn","main","(",")","->","Int","{"] { self.take(token); }
         let mut out = String::from("fn main() {\n");
         while self.token == "let" {
@@ -149,8 +178,21 @@ impl<'a> Parser<'a> {
         self.take("");
         out.push_str(&format!("    let v_result = {value};\n{post}"));
         out.push_str("    println!(\"{}\", v_result);\n}\n");
-        out
+        (out,fields,first)
     }
+}
+
+fn quote(s:&str) -> String {
+    let mut out=String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' => {out.push('\\'); out.push(c);}
+            c if c<' ' => out.push_str(&format!("\\u{:04x}",c as u32)),
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn literal(s: &str) -> bool {
@@ -159,13 +201,18 @@ fn literal(s: &str) -> bool {
 
 fn main() -> std::io::Result<()> {
     let args: Vec<_> = env::args().collect();
-    if !((args.len()==3 && args[1]=="emit-rust") ||
+    if !((args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context")) ||
         (args.len()==5 && args[1]=="build" && args[3]=="-o")) {
-        eprintln!("Usage: aplc emit-rust FILE | aplc build FILE -o OUTPUT");
+        eprintln!("Usage: aplc context FILE | aplc emit-rust FILE | aplc build FILE -o OUTPUT");
         process::exit(2);
     }
     let src = fs::read_to_string(&args[2])?;
-    let rust = Parser{src:&src,offset:0,token:"",names:HashSet::new()}.emit();
+    let (rust,fields,first) = Parser{src:&src,offset:0,token:"",names:HashSet::new()}.emit();
+    if args[1]=="context" {
+        let line=src[..first].matches('\n').count()+1;
+        println!(r#"{{"schema":1,"symbol":"main","context":{{{fields}}},"line":{line},"code":{}}}"#,quote(&src[first..]));
+        return Ok(());
+    }
     if args[1]=="emit-rust" { print!("{rust}"); return Ok(()); }
     if fs::canonicalize(&args[4]).is_ok_and(|p| Some(p)==fs::canonicalize(&args[2]).ok()) {
         fail(&src,0,"E009","Output would overwrite source");

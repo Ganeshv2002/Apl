@@ -1,0 +1,45 @@
+{
+  "payroll.contribution": {
+    "functionality": "Calculate a worker contribution, round down to cents, then apply the cap.",
+    "architecture": "Example main -> preconditions -> return expression -> postconditions. Python interprets, native frontend emits Rust guards.",
+    "intent": "Respect the limit and reject an invalid rate before multiplication.",
+    "business": "Synthetic payroll. Pay and cap are nonnegative cents. Rate is 0–10000 basis points inclusive.",
+    "aliases": ["employee", "deduction", "salary", "percentage", "eligibility"],
+    "anchors": {
+      "examples/payroll.apl": ["requires rate >=", "requires rate <=", "ensures result <= cap", "return min("],
+      "apl.py": ["validate(program.requires", "env['result'] = evaluate"],
+      "compiler/aplc.rs": ["self.checks(\"requires\"", "let v_result = {value}"],
+      "tests/test_hybrid.py": ["rate = 10001"]
+    }
+  },
+  "compiler.bounds": {
+    "functionality": "Combine adjacent inclusive literal bounds on an immutable variable into one range test.",
+    "architecture": "Native Parser::checks and Python emit_rust.checks lower ordered predicates to Rust.",
+    "intent": "Avoid premature evaluation of a trapping expression. Range construction eagerly evaluates both endpoints.",
+    "business": "Preserve first-failure semantics. A rejected precondition reports E011 even if a later expression would divide by zero.",
+    "aliases": ["optimisation", "optimization", "merge", "fusion", "regression", "short circuit"],
+    "anchors": {
+      "compiler/aplc.rs": ["fn checks(", "&& literal(lo)", "conditions.push(format!(\"!({lo}"],
+      "apl.py": ["def checks(clauses", "and right[0].text.isdigit()", "failures.append(f'!({rust_expr(right)}"],
+      "tests/test_compiler.py": ["requires x <= 1 / 0"]
+    }
+  },
+  "benchmark.batch": {
+    "functionality": "Benchmark callable payroll kernels on sequential and parallel batches.",
+    "architecture": "The benchmark adapter extracts Rust from each main and inserts a function into a shared Rust host. The host launches four threads.",
+    "intent": "Compare equivalent calculations with the same scheduling overhead. This parallelism belongs to the host.",
+    "business": "Check each of one million rows against an independent formula before timing. Require the parallel total to equal the serial total.",
+    "aliases": ["throughput", "performance", "threading", "correctness", "workers"],
+    "anchors": {
+      "benchmarks/run.py": ["fn payroll(", "body[4:-2]", "host.replace("],
+      "benchmarks/host.rs": ["assert_eq!(payroll(", "data.chunks(", "assert_eq!(total,expected)"]
+    }
+  },
+  "agent.rename": {
+    "functionality": "Preview a binding rename and reparse it.",
+    "architecture": "Python CLI -> token substitution -> parser. Single scope only.",
+    "intent": "Avoid editing unrelated comments or partial identifiers.",
+    "business": "Reject collisions and reserved words. Preserve source until the caller applies the preview.",
+    "anchors": {"apl.py":["def rename(", "updated = TOKEN.sub"], "tests/test_hybrid.py":["def test_rename("]}
+  }
+}

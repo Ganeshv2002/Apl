@@ -1,0 +1,122 @@
+{
+  "b1": [
+    {
+      "command": "ls; git grep -in \"contribution\" | head -60",
+      "start_ms": 0.0,
+      "end_ms": 10.18,
+      "bytes": 217
+    },
+    {
+      "command": "cat AGENTS.md; grep -rin \"contribution\" apl.py compiler examples | head -80",
+      "start_ms": 2507.91,
+      "end_ms": 2513.16,
+      "bytes": 631
+    },
+    {
+      "command": "cat -n examples/payroll.apl; ls -R compiler | head -100; grep -inE \"rate|cap|range|validate|refine\" apl.py compiler/*.py | head -100",
+      "start_ms": 5346.14,
+      "end_ms": 5353.95,
+      "bytes": 775
+    },
+    {
+      "command": "nl -ba apl.py | sed -n \"130,170p\"; grep -nE \"requires|E011|validate|ensures|eval\\(\" compiler/aplc.rs; grep -rinE \"basis points|worker|contribution\" README.md docs tests | head -40",
+      "start_ms": 8574.81,
+      "end_ms": 8589.55,
+      "bytes": 4447
+    },
+    {
+      "command": "nl -ba compiler/aplc.rs | sed -n \"103,159p\"; nl -ba apl.py | sed -n \"175,197p\"",
+      "start_ms": 11206.67,
+      "end_ms": 11212.96,
+      "bytes": 3825
+    }
+  ],
+  "b2": [
+    {
+      "command": "ls; git grep -niE \"adjacent bounds|combine.*bounds|bounds.*literal|premature evaluation\" | head -40",
+      "start_ms": 0.0,
+      "end_ms": 7.39,
+      "bytes": 217
+    },
+    {
+      "command": "cat AGENTS.md | head -40; ls compiler; rg -in \"adjacent bounds|combine.*bounds|bounds.*literal|premature evaluation|between\" compiler tests | head -60",
+      "start_ms": 3135.83,
+      "end_ms": 3166.82,
+      "bytes": 533
+    },
+    {
+      "command": "rg -in \"bounds|range.check|adjacent|short.circuit\" apl.py compiler tests | head -100",
+      "start_ms": 6305.5,
+      "end_ms": 6322.06,
+      "bytes": 205
+    },
+    {
+      "command": "sed -n \"90,155{=;p;}\" compiler/aplc.rs; rg -in \"bound|combine|trap|range|fuse\" apl.py tests | head -90; ls tests",
+      "start_ms": 9474.71,
+      "end_ms": 9490.9,
+      "bytes": 3389
+    },
+    {
+      "command": "nl -ba apl.py | sed -n \"174,210p\"; rg -n \"E011|E012|/ 0|/0|requires|ensures\" tests; rg -n \"fn literal\" compiler/aplc.rs",
+      "start_ms": 12750.07,
+      "end_ms": 12771.82,
+      "bytes": 3641
+    }
+  ],
+  "b3": [
+    {
+      "command": "ls; git grep -il payroll | head -60",
+      "start_ms": 0.0,
+      "end_ms": 6.51,
+      "bytes": 217
+    },
+    {
+      "command": "cat AGENTS.md | head -60; grep -rinE \"payroll|Executor\" benchmarks --include=\"*.py\" | head -80",
+      "start_ms": 3373.52,
+      "end_ms": 3382.87,
+      "bytes": 1318
+    },
+    {
+      "command": "ls -R benchmarks | head -80; cat -n benchmarks/run.py | head -75; grep -rinE \"thread::|parallel|payroll\" benchmarks --exclude=\"*.py\" | cut -c1-180 | head -65",
+      "start_ms": 7167.07,
+      "end_ms": 7182.56,
+      "bytes": 4615
+    },
+    {
+      "command": "nl -ba benchmarks/host.rs | sed -n \"8,12p;55,87p\"; nl -ba benchmarks/README.md | head -9",
+      "start_ms": 10246.8,
+      "end_ms": 10252.27,
+      "bytes": 3198
+    }
+  ],
+  "p1": [
+    {
+      "command": "python3 apl.py context \"worker contribution cap rate range validation native frontend\"",
+      "start_ms": 0.0,
+      "end_ms": 88.59,
+      "bytes": 1212
+    }
+  ],
+  "p2": [
+    {
+      "command": "python3 apl.py context \"compiler adjacent bounds literal optimization premature evaluation\"",
+      "start_ms": 0.0,
+      "end_ms": 81.36,
+      "bytes": 1194
+    },
+    {
+      "command": "nl -ba compiler/aplc.rs | sed -n \"99,128p\"; nl -ba apl.py | sed -n \"180,205p\"; nl -ba tests/test_compiler.py | sed -n \"38,57p\"",
+      "start_ms": 2854.25,
+      "end_ms": 2863.81,
+      "bytes": 4146
+    }
+  ],
+  "p3": [
+    {
+      "command": "python3 apl.py context \"payroll benchmark parallel batches row correctness\"",
+      "start_ms": 0.0,
+      "end_ms": 72.49,
+      "bytes": 1195
+    }
+  ]
+}

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 MAX = 2**63 - 1
-TOKEN = re.compile(r'//[^\n]*|\s+|->|<=|>=|==|!=|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|.')
+TOKEN = re.compile(r'"[^"\n]*"|//[^\n]*|\s+|->|<=|>=|==|!=|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|.')
 NAME = re.compile(r'[a-zA-Z_][a-zA-Z_0-9]*')
 PRECEDENCE = {'+': 1, '-': 1, '*': 2, '/': 2}
 
@@ -30,6 +30,7 @@ class Program(NamedTuple):
     requires: list
     ensures: list
     value: tuple
+    context: dict
 
 
 class Error(Exception):
@@ -67,6 +68,21 @@ class Parser:
         return tok
 
     def program(self):
+        metadata = {}
+        if self.current.text == 'context':
+            self.take()
+            self.take('{')
+            while self.current.text != '}':
+                key = self.take()
+                if key.text not in ('functionality','architecture','intent','business') or key.text in metadata:
+                    raise Error(key,'E015','Unknown or duplicate context field')
+                value = self.take()
+                if not value.text.startswith('"') or len(value.text)<2 or not value.text[1:-1].strip():
+                    raise Error(value,'E015','Expected nonempty quoted context')
+                metadata[key.text] = value.text[1:-1]
+            if len(metadata)!=4:
+                raise Error(self.current,'E015','Context needs all four fields')
+            self.take('}')
         for word in ('fn', 'main', '(', ')', '->', 'Int', '{'):
             self.take(word)
         statements = []
@@ -88,7 +104,7 @@ class Parser:
         value = self.expr()
         self.take('}')
         self.take('')
-        return Program(statements, pre, post, value)
+        return Program(statements, pre, post, value, metadata)
 
     def contracts(self, keyword):
         clauses = []
@@ -212,7 +228,7 @@ def inspect_program(program, source):
         if len(node) == 1:
             return int(word) if word.isdigit() else word
         return [word, tree(node[1]), tree(node[2])]
-    return dict(schema=1, revision=hashlib.sha256(source.encode()).hexdigest(),
+    return dict(schema=1, context=program.context, revision=hashlib.sha256(source.encode()).hexdigest(),
                 intent=[line.strip()[len('// intent '):].strip() for line in source.split('\n')
                         if line.strip().startswith('// intent ')],
                 bindings=[[name, tree(node)] for name, node in program.bindings],
@@ -232,11 +248,25 @@ def rename(source, program, old, new):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['run', 'check', 'emit-rust', 'inspect', 'rename'])
-    parser.add_argument('file', type=Path)
+    parser.add_argument('action', choices=['run', 'check', 'emit-rust', 'inspect', 'rename', 'context'])
+    parser.add_argument('target')
+    parser.add_argument('--root', type=Path, default=Path('.'))
+    parser.add_argument('--limit', type=int, default=1)
+    parser.add_argument('--offset', type=int, default=0)
+    parser.add_argument('--bytes', type=int, default=4096)
     parser.add_argument('--from', dest='old')
     parser.add_argument('--to', dest='new')
     args = parser.parse_args()
+    if args.action == 'context':
+        from apl_context import locate
+        try:
+            data = locate(args.root,args.target,args.limit,args.offset,args.bytes)
+            print(json.dumps(data,sort_keys=True,separators=(',',':')))
+            return 0
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            print(json.dumps(dict(code='E014', message=str(exc))), file=sys.stderr)
+            return 1
+    args.file = Path(args.target)
     if args.action == 'rename' and not (args.old and args.new):
         parser.error('rename needs --from and --to')
     try:

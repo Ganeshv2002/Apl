@@ -69,3 +69,16 @@ class Compiler(unittest.TestCase):
         else:
             self.assertEqual(actual.returncode, 0)
             self.assertEqual(int(actual.stdout), expected)
+
+    def test_context(self):
+        s = Path("examples/payroll.apl").read_text()
+        self.source.write_text(s)
+        info = json.loads(sp.check_output([self.compiler,"context",self.source]))
+        self.assertEqual(info['context'], Parser(s).program().context)
+        self.assertEqual(info['code'],s[s.index('fn main'):])
+        self.assertEqual(self.emit(s).stdout, self.emit(info['code']).stdout)
+        for bad in [s.replace('business "', 'intent "'), s.replace('intent "', 'other "'),
+                    'context {} fn main() -> Int { return 1 }']:
+            self.assertEqual(json.loads(self.emit(bad).stderr)['code'],'E015')
+            with self.assertRaises(Error):
+                Parser(bad).program()

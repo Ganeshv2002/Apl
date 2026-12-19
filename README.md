@@ -86,3 +86,15 @@ build/aplc build examples/payroll.apl -o build/payroll
 ```
 
 Use `build/aplc emit-rust examples/payroll.apl` to inspect the generated code. The compiler still needs rustc on PATH. The Python tool remains the interpreter and agent interface. Both emitters fold adjacent inclusive lower and upper literal checks of the same immutable binding into a range test. Other checks keep their evaluation order. See [benchmark results](benchmarks/README.md).
+
+## Native context and project lookup
+
+An optional `context` before main declares four nonempty single-line strings. The compiler supplies the fifth part, the actual code including its contracts. See [payroll.apl](examples/payroll.apl). No quotes inside a string or escape expansion. Metadata never executes and is untrusted. A declared policy is not evidence that the implementation enforces it.
+
+```sh
+build/aplc context examples/payroll.apl
+python3 apl.py context "worker contribution" --limit 2
+python3 apl.py context "compiler bounds"
+```
+
+The native command validates one file and returns metadata, starting line and complete main source. The Python CLI searches a project using lexical ranking, inline fields and optional [cross-file links](apl.context.json). It resolves anchors against live lines, marks absent or ambiguous matches as unresolved and provides a revision digest and pagination. Use --root, --offset and --bytes to control retrieval. Project lookup scans the tree on demand. Use a trusted project root. Cross-file links are curated, not an inferred call graph. See the [agent lookup pilot](benchmarks/discovery.md).
