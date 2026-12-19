@@ -1,4 +1,4 @@
-"""APL 0.3 — expression compiler and reference interpreter."""
+"""APL 0.6 — expression compiler and reference interpreter."""
 import argparse
 import hashlib
 import operator
@@ -20,7 +20,7 @@ class Token(NamedTuple):
     column: int
 
 
-RESERVED = {'fn', 'main', 'Int', 'let', 'return', 'min', 'requires', 'ensures', 'result'}
+RESERVED = {'fn', 'main', 'Int', 'let', 'return', 'min', 'requires', 'ensures', 'result', 'concurrent'}
 COMPARE = {'<': operator.lt, '<=': operator.le, '>': operator.gt,
            '>=': operator.ge, '==': operator.eq, '!=': operator.ne}
 
@@ -31,6 +31,7 @@ class Program(NamedTuple):
     ensures: list
     value: tuple
     context: dict
+    groups: dict
 
 
 class Error(Exception):
@@ -86,16 +87,31 @@ class Parser:
         for word in ('fn', 'main', '(', ')', '->', 'Int', '{'):
             self.take(word)
         statements = []
-        while self.current.text == 'let':
-            self.take()
-            name = self.take()
-            if not NAME.fullmatch(name.text) or name.text in RESERVED:
-                raise Error(name, 'E002', 'Expected a non-reserved identifier')
-            if name.text in self.names:
-                raise Error(name, 'E003', f'Duplicate binding {name.text}')
-            self.take('=')
-            statements.append((name.text, self.expr()))
-            self.names.add(name.text)
+        groups = {}
+        while self.current.text in ('let','concurrent'):
+            concurrent = self.current.text == 'concurrent'
+            if concurrent:
+                self.take()
+                self.take('{')
+            pending = {}
+            while self.current.text == 'let':
+                self.take()
+                name = self.take()
+                if not NAME.fullmatch(name.text) or name.text in RESERVED:
+                    raise Error(name, 'E002', 'Expected a non-reserved identifier')
+                if name.text in self.names or name.text in pending:
+                    raise Error(name, 'E003', f'Duplicate binding {name.text}')
+                self.take('=')
+                pending[name.text] = self.expr()
+                if not concurrent:
+                    break
+            if concurrent:
+                if not 2 <= len(pending) <= 8:
+                    raise Error(self.current,'E016','Expected 2 to 8 independent bindings')
+                self.take('}')
+                groups[len(statements)] = len(pending)
+            self.names.update(pending)
+            statements.extend(pending.items())
         pre = self.contracts('requires')
         self.names.add('result')
         post = self.contracts('ensures')
@@ -104,7 +120,7 @@ class Parser:
         value = self.expr()
         self.take('}')
         self.take('')
-        return Program(statements, pre, post, value, metadata)
+        return Program(statements, pre, post, value, metadata, groups)
 
     def contracts(self, keyword):
         clauses = []
@@ -213,8 +229,23 @@ def emit_rust(program):
             cond = ' || '.join(failures)
             lines.append(f'    if {cond} {{ eprintln!("{code}"); std::process::exit(1); }}')
 
-    for name, node in program.bindings:
-        lines.append(f'    let v_{name} = {rust_expr(node)};')
+    i = 0
+    while i < len(program.bindings):
+        count = program.groups.get(i,1)
+        group = program.bindings[i:i+count]
+        i += count
+        if count == 1:
+            name,node = group[0]
+            lines.append(f'    let v_{name} = {rust_expr(node)};')
+            continue
+        names = ', '.join('v_'+name for name,_ in group)
+        lines.append(f'    let ({names}) = std::thread::scope(|scope| {{')
+        for name,node in group:
+            lines.append(f'        let h_{name} = scope.spawn(move || {rust_expr(node)});')
+        for name,_ in group:
+            lines.append(f'        let r_{name} = h_{name}.join();')
+        values = ', '.join(f'r_{name}.expect("concurrent task failed")' for name,_ in group)
+        lines.extend(['        ('+values+')','    });'])
     checks(program.requires, 'E011')
     lines.append(f'    let v_result = {rust_expr(program.value)};')
     checks(program.ensures, 'E012')
@@ -228,7 +259,7 @@ def inspect_program(program, source):
         if len(node) == 1:
             return int(word) if word.isdigit() else word
         return [word, tree(node[1]), tree(node[2])]
-    return dict(schema=1, context=program.context, revision=hashlib.sha256(source.encode()).hexdigest(),
+    return dict(schema=1, context=program.context, groups=program.groups, revision=hashlib.sha256(source.encode()).hexdigest(),
                 intent=[line.strip()[len('// intent '):].strip() for line in source.split('\n')
                         if line.strip().startswith('// intent ')],
                 bindings=[[name, tree(node)] for name, node in program.bindings],

@@ -82,3 +82,27 @@ class Compiler(unittest.TestCase):
             self.assertEqual(json.loads(self.emit(bad).stderr)['code'],'E015')
             with self.assertRaises(Error):
                 Parser(bad).program()
+
+    def test_concurrency(self):
+        for body, code in [
+            ('let x = 1','E016'),
+            ('let x = 1 let y = x','E005'),
+            ('let x = 1 let x = 2','E003'),
+            (' '.join(f'let x{i} = {i}' for i in range(9)),'E016')]:
+            s='fn main() -> Int { concurrent { '+body+' } return 0 }'
+            with self.assertRaises(Error) as ctx:
+                Parser(s).program()
+            self.assertEqual(ctx.exception.info['code'],code)
+            self.assertEqual(json.loads(self.emit(s).stderr)['code'],code)
+        self.compare('concurrent { let x = 1 let y = 2 } concurrent { let a = x+1 let b = y+1 } return a*b')
+        self.compare('concurrent { let x = 1 / 0 let y = 3 } return x+y')
+        s=Path('examples/parallel.apl').read_text()
+        rust=self.emit(s).stdout
+        self.assertEqual(rust,emit_rust(Parser(s).program())+'\n')
+        # Block both workers at a barrier. Serial execution would time out.
+        self.assertEqual(rust.count('scope.spawn(move || '),2)
+        probe=rust.replace('fn main() {','fn main() { let b = &std::sync::Barrier::new(2);')
+        probe=probe.replace('scope.spawn(move || ', 'scope.spawn(move || { b.wait(); ').replace(
+            '.expect("arithmetic error"));','.expect("arithmetic error") });')
+        sp.run(['rustc','--edition=2021','-O','-','-o',self.binary],input=probe,text=True,check=True)
+        self.assertEqual(sp.check_output([self.binary],timeout=5),b'600\n')

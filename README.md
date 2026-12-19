@@ -112,3 +112,21 @@ python3 apl.py verify examples/payroll.apl --inputs pay rate cap
 The first command verifies the straight-line integer program before compiling the concrete fixture. The second intentionally produces a counterexample. The original benchmark can overflow before division. The safe version splits pay into quotient and remainder before multiplying. Symbolic inputs are distinct literal bindings generalized over signed 64-bit integers. Omitting --inputs checks only the fixed example. The verifier checks arithmetic traps in evaluation order, satisfiable preconditions and declared postconditions. Counterexamples, inconsistent assumptions, unsupported inputs, missing solvers and unknown results fail the gate. A failed build does not replace an older executable. Check exit status before running.
 
 The verifier proves bounds and arithmetic safety for the safe example. A separate test compares it to an independent big-integer formula. The compiler, runtime and completeness of the business specification are outside the proof. Ordinary aplc builds still use runtime checks only.
+
+## Native scoped concurrency
+
+```rust
+fn main() -> Int {
+    let pay = 10000
+    concurrent {
+        let savings = pay / 20
+        let insurance = pay / 100
+    }
+    ensures result == 600
+    return savings + insurance
+}
+```
+
+Compile [parallel.apl](examples/parallel.apl) with the native compiler. Each group starts two to eight scoped OS threads. A worker reads only immutable integers defined before the group. All handles join before results are consumed. Duplicate names, sibling dependencies and invalid group sizes fail compilation. Sequential groups are allowed. Nesting, shared mutation, cancellation and asynchronous I/O are unsupported. Arithmetic traps can panic a worker. The other workers finish before the group propagates failure. A group runs before main's preconditions, like other bindings.
+
+The reference interpreter evaluates independent expressions serially. Z3 verifies their arithmetic and contracts, with no scheduling or thread-resource guarantees. Thread creation costs more than the tiny arithmetic in this demonstration. No concurrency speedup is claimed.

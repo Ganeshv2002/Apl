@@ -155,18 +155,44 @@ impl<'a> Parser<'a> {
 
         for token in ["fn","main","(",")","->","Int","{"] { self.take(token); }
         let mut out = String::from("fn main() {\n");
-        while self.token == "let" {
-            self.advance();
-            let name = self.token;
-            if !identifier(name) || matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result") {
-                fail(self.src,self.offset,"E002","Invalid binding");
+        while matches!(self.token,"let"|"concurrent") {
+            let concurrent = self.token=="concurrent";
+            if concurrent { self.advance(); self.take("{"); }
+            let mut pending = Vec::new();
+            while self.token=="let" {
+                self.advance();
+                let name = self.token;
+                if !identifier(name) || matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent") {
+                    fail(self.src,self.offset,"E002","Invalid binding");
+                }
+                if self.names.contains(name) || pending.iter().any(|(n,_)| *n==name) {
+                    fail(self.src,self.offset,"E003","Duplicate binding");
+                }
+                self.advance();
+                self.take("=");
+                pending.push((name,self.expr(1,0)));
+                if !concurrent { break; }
             }
-            if self.names.contains(name) { fail(self.src,self.offset,"E003","Duplicate binding"); }
-            self.advance();
-            self.take("=");
-            let value = self.expr(1,0);
-            self.names.insert(name);
-            out.push_str(&format!("    let v_{name} = {value};\n"));
+            if concurrent {
+                if !(2..=8).contains(&pending.len()) {
+                    fail(self.src,self.offset,"E016","Expected 2 to 8 independent bindings");
+                }
+                self.take("}");
+                let names=pending.iter().map(|(n,_)|format!("v_{n}")).collect::<Vec<_>>().join(", ");
+                out.push_str(&format!("    let ({names}) = std::thread::scope(|scope| {{\n"));
+                for (n,val) in &pending {
+                    out.push_str(&format!("        let h_{n} = scope.spawn(move || {val});\n"));
+                }
+                for (n,_) in &pending {
+                    out.push_str(&format!("        let r_{n} = h_{n}.join();\n"));
+                }
+                let values=pending.iter().map(|(n,_)|format!("r_{n}.expect(\"concurrent task failed\")")).collect::<Vec<_>>().join(", ");
+                out.push_str(&format!("        ({values})\n    }});\n"));
+            } else {
+                let (name,value) = &pending[0];
+                out.push_str(&format!("    let v_{name} = {value};\n"));
+            }
+            self.names.extend(pending.into_iter().map(|(n,_)|n));
         }
         out.push_str(&self.checks("requires","E011"));
         self.names.insert("result");

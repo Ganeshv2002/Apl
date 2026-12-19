@@ -68,6 +68,10 @@ def locate(root, query, limit=1, offset=0, budget=4096):
         score = sum(len(terms & words(value))*weight for value,weight in
                     [(key,6),(' '.join(fields.values()),4),(' '.join(card.get('aliases',[])),3),
                      (' '.join(p+' '+s for p,i,s in evidence),1)])
+        # Exact terms distinguish domain vocabulary from incidental plurals.
+        exact=set(WORD.findall(query.lower()))-STOP
+        vocab=' '.join([key,*fields.values(),*card.get('aliases',[])])
+        score += 2*len(exact & set(WORD.findall(vocab.lower())))
         if key==query:
             score += 10000
         if score:
