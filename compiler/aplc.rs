@@ -1,7 +1,7 @@
 // Native build path for APL's integer grammar. apl.py is the reference interpreter.
 mod proof;
 use proof::{Proof,Expr};
-use std::{collections::HashSet, env, fs, io::Write, process::{self, Command, Stdio}};
+use std::{collections::{HashSet,BTreeSet,BTreeMap}, env, fs, io::Write, process::{self, Command, Stdio}};
 
 fn fail(src: &str, offset: usize, code: &str, message: &str) -> ! {
     let prefix = &src[..offset];
@@ -15,7 +15,23 @@ fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
 }
 
+struct Function {
+    proof:Proof,
+    params:usize,
+    calls:BTreeSet<String>,
+    rust:String,
+    metadata:String,
+    start:usize,
+    end:usize,
+}
+
+fn reserved(name:&str) -> bool {
+    matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input")
+}
+
 struct Parser<'a> {
+    functions:BTreeMap<String,Function>,
+    calls:BTreeSet<String>,
     src: &'a str,
     proof: Proof,
     offset: usize,
@@ -73,6 +89,27 @@ impl<'a> Parser<'a> {
                 let y = self.expr(1,depth+1);
                 self.take(")");
                 Expr{code:format!("std::cmp::min({}, {})",x.code,y.code),id:self.proof.math(pos,"min",x.id,y.id)}
+            }
+            s if identifier(s) && self.token=="("=>{
+                if !self.functions.contains_key(s) {
+                    fail(self.src,pos,"E021","Helper must be declared earlier. Recursion is unsupported");
+                }
+                self.take("(");
+                let mut args=Vec::new();
+                if self.token!=")" {
+                    loop {
+                        args.push(self.expr(1,depth+1));
+                        if self.token!="," {break;}
+                        self.advance();
+                    }
+                }
+                self.take(")");
+                let helper=&self.functions[s];
+                if helper.params!=args.len() {fail(self.src,pos,"E022","Wrong argument count");}
+                self.calls.insert(s.into());
+                let id=self.proof.apply(self.src,pos,&helper.proof,&args);
+                let values=args.iter().map(|v|v.code.as_str()).collect::<Vec<_>>().join(", ");
+                Expr{code:format!("apl_{s}({values})"),id}
             }
             s if self.names.contains(s) => Expr{code:format!("v_{s}"),id:self.proof.names[s]},
             s if identifier(s) => fail(self.src,pos,"E005","Unknown binding"),
@@ -134,8 +171,8 @@ impl<'a> Parser<'a> {
         format!("    if {} {{ eprintln!(\"{code}\"); std::process::exit(1); }}\n",conditions.join(" || "))
     }
 
-    fn emit(mut self) -> (String,String,usize,Proof) {
-        self.advance();
+    fn function(&mut self) -> String {
+        self.names.clear();
         let keys = ["functionality","architecture","intent","business"];
         let mut meta = std::collections::BTreeMap::new();
         if self.token == "context" {
@@ -160,13 +197,41 @@ impl<'a> Parser<'a> {
         let first = self.offset;
         let fields=meta.iter().map(|(k,v)|format!("\"{k}\":{}",quote(v))).collect::<Vec<_>>().join(",");
 
-        for token in ["fn","main","(",")","->","Int","{"] { self.take(token); }
-        let mut out = String::from("fn main() {\n");
+        self.take("fn");
+        let symbol=self.token;
+        if !identifier(symbol) || (symbol!="main" && reserved(symbol)) || self.functions.contains_key(symbol) {
+            fail(self.src,self.offset,"E023","Invalid or duplicate function");
+        }
+        self.advance();
+        self.take("(");
+        let mut params=Vec::new();
+        if symbol!="main" && self.token!=")" {
+            loop {
+                let name=self.token;
+                if !identifier(name) || reserved(name) || !self.names.insert(name) {
+                    fail(self.src,self.offset,"E002","Invalid or duplicate parameter");
+                }
+                let id=self.proof.input(self.offset,name,0);
+                self.proof.names.insert(name.into(),id);
+                params.push(format!("v_{name}: i64"));
+                self.advance();
+                self.take(":");
+                self.take("Int");
+                if self.token!="," {break;}
+                self.advance();
+            }
+        }
+        for token in [")","->","Int","{"] {self.take(token);}
+        let mut out = if symbol=="main" {String::from("fn main() {\n")}
+                      else {format!("fn apl_{symbol}({}) -> i64 {{\n",params.join(", "))};
         while matches!(self.token,"let"|"input"|"concurrent") {
             let concurrent = self.token=="concurrent";
             if concurrent { self.advance(); self.take("{"); }
             let mut pending = Vec::new();
             while self.token=="let" || (!concurrent && self.token=="input") {
+                if self.token=="input" && symbol!="main" {
+                    fail(self.src,self.offset,"E019","Use typed parameters in helpers");
+                }
                 let input=self.advance()=="input";
                 let name = self.token;
                 if !identifier(name) || matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input") {
@@ -219,11 +284,16 @@ impl<'a> Parser<'a> {
         let expr = self.expr(1,0);
         self.proof.result=expr.id;
         let value=expr.code;
+        let end=self.offset+1;
         self.take("}");
-        self.take("");
         out.push_str(&format!("    let v_result = {value};\n{post}"));
-        out.push_str("    println!(\"{}\", v_result);\n}\n");
-        (out,fields,first,self.proof)
+        if symbol=="main" {out.push_str("    println!(\"{}\", v_result);\n}\n");}
+        else {out.push_str("    v_result\n}\n");}
+        self.functions.insert(symbol.into(),Function{
+            proof:std::mem::take(&mut self.proof), params:params.len(),
+            calls:std::mem::take(&mut self.calls),rust:out,metadata:fields,start:first,end,
+        });
+        symbol.into()
     }
 }
 
@@ -252,13 +322,43 @@ fn main() -> std::io::Result<()> {
         process::exit(2);
     }
     let src = fs::read_to_string(&args[2])?;
-    let (rust,fields,first,proof) = Parser{proof:Proof::default(),src:&src,offset:0,token:"",names:HashSet::new()}.emit();
+    let mut parser=Parser{proof:Proof::default(),src:&src,offset:0,token:"",names:HashSet::new(),
+                          functions:BTreeMap::new(),calls:BTreeSet::new()};
+    parser.advance();
+    let mut order=vec![];
+    loop {
+        let name=parser.function();
+        let done=name=="main";
+        order.push(name);
+        if done {break;}
+    }
+    parser.take("");
+    let funcs=parser.functions;
+    let main=&funcs["main"];
+    let first=main.start;
+    let fields=&main.metadata;
+    let rust=order.iter().map(|n|funcs[n].rust.as_str()).collect::<String>();
     if args[1]=="context" {
+        if order.len()>1 {
+            let entries=order.iter().map(|name| {
+                let f=&funcs[name];
+                let line=src[..f.start].matches('\n').count()+1;
+                let calls=f.calls.iter().map(|n|quote(n)).collect::<Vec<_>>().join(",");
+                format!(r#"{{"symbol":{},"calls":[{calls}],"context":{{{}}},"line":{line},"code":{}}}"#,
+                        quote(name),f.metadata,quote(&src[f.start..f.end]))
+            }).collect::<Vec<_>>();
+            println!(r#"{{"schema":2,"functions":[{}]}}"#,entries.join(","));
+            return Ok(());
+        }
         let line=src[..first].matches('\n').count()+1;
         println!(r#"{{"schema":1,"symbol":"main","context":{{{fields}}},"line":{line},"code":{}}}"#,quote(&src[first..]));
         return Ok(());
     }
     if args[1]=="emit-rust" { print!("{rust}"); return Ok(()); }
+    for n in &order {
+        if n!="main" {funcs[n].proof.verify(&src,true);}
+    }
+    let proof=&main.proof;
     let inputs=proof.check(&src);
     if args[1]=="check" {
         println!(r#"{{"status":"proved","symbolic_inputs":{inputs}}}"#);

@@ -39,11 +39,18 @@ def solve(script, variables):
         api('del_context',[ptr])(ctx)
 
 
-def verify(program, inputs):
+def verify(program, inputs, helpers=None):
+    # Reference implementation always verifies the complete file.
+    if helpers is None:
+        helpers=program.helpers
+        for helper in helpers.values():
+            report=verify(helper,helper.params,helpers)
+            if report['status']!='proved':
+                return dict(report,function=helper.name)
     variables = {f'x{i}':name for i,name in enumerate(inputs)}
     ids = {v:k for k,v in variables.items()}
     literals = {name for name,node in program.bindings if len(node)==1 and node[0].text.isdigit()}
-    if len(ids)!=len(inputs) or not set(inputs)<=literals:
+    if len(ids)!=len(inputs) or not set(inputs)<=literals.union(program.params):
         raise ValueError('Inputs must be distinct literal bindings')
     definitions = ['(set-option :timeout 3000)',
                    f'(define-fun safe ((n Int)) Bool (and (<= (- {2**63}) n) (<= n {MAX})))']
@@ -51,7 +58,21 @@ def verify(program, inputs):
         definitions.extend([f'(declare-const {sym} Int)',f'(assert (safe {sym}))'])
     env, assumptions, hazards = {}, [], []
 
+    env.update((name,ids[name]) for name in program.params)
     def term(node):
+        nonlocal env
+        if hasattr(node,'args'):
+            helper=helpers[node.token.text]
+            args=[term(arg) for arg in node.args]
+            outer=env
+            env=dict(zip(helper.params,args))
+            for name,value in helper.bindings:
+                env[name]=term(value)
+            for condition in helper.requires:
+                hazards.append('(not '+predicate(condition)+')')
+            value=term(helper.value)
+            env=outer
+            return value
         op = node[0].text
         if len(node)==1:
             return str(int(op)) if op.isdigit() else env[op]

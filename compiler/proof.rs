@@ -38,13 +38,16 @@ impl Drop for Solver {
 
 #[derive(Clone)]
 pub struct Expr { pub code:String, pub id:usize }
+#[derive(Clone)]
 enum Op {
     Literal(i64), Input(String,i64), Result,
+    CallRequires(String,usize,usize),
     Math(String,usize,usize), Guard(String,usize,usize,bool),
 }
 #[derive(Default)]
 pub struct Proof {
     nodes:Vec<(usize,Op)>,
+    derived:std::collections::HashSet<usize>,
     pub names:HashMap<String,usize>,
     post_start:usize,
     post_end:usize,
@@ -75,8 +78,42 @@ impl Proof {
     fn order(&self) -> impl Iterator<Item=usize> {
         (0..self.post_start).chain(self.post_end..self.nodes.len()).chain(self.post_start..self.post_end)
     }
+    // Instantiate an already proved helper at a call site. Its own requirements
+    // become caller obligations. Its body supplies the exact result expression.
+    // Safety of derived math and nested calls was established in the callee.
+    pub fn apply(&mut self,src:&str,pos:usize,helper:&Proof,args:&[Expr]) -> usize {
+        if self.nodes.len()+helper.nodes.len()>100_000 {
+            fail(src,pos,"E024","Expanded proof exceeds the node budget");
+        }
+        let mut map=vec![0;helper.nodes.len()];
+        let mut params=args.iter();
+        for i in (0..helper.post_start).chain(helper.post_end..helper.nodes.len()) {
+            map[i]=match &helper.nodes[i].1 {
+                Op::Input(..)=>params.next().unwrap().id,
+                Op::Literal(n)=>self.number(pos,*n),
+                Op::Math(op,a,b)=>{
+                    let id=self.math(pos,op,map[*a],map[*b]);
+                    self.derived.insert(id);
+                    id
+                }
+                Op::Guard(op,a,b,false)=>self.push(pos,Op::CallRequires(op.clone(),map[*a],map[*b])),
+                Op::CallRequires(..)=>continue,
+                _=>unreachable!()
+            };
+        }
+        map[helper.result]
+    }
     pub fn check(&self,src:&str) -> usize {
         let inputs=self.nodes.iter().filter(|(_,op)|matches!(op,Op::Input(..))).count();
+        self.verify(src,false);
+        inputs
+    }
+    pub fn verify(&self,src:&str,helper:bool) {
+        let inputs=self.nodes.iter().filter(|(_,op)|matches!(op,Op::Input(..))).count();
+        if helper && inputs>0 {
+            self.symbolic(src,true);
+            return;
+        }
         // Constant propagation also checks the concrete defaults of symbolic inputs.
         let mut v=vec![0i64;self.nodes.len()];
         for i in self.order() {
@@ -92,21 +129,20 @@ impl Proof {
                         "/"=>x.checked_div(y), "min"=>Some(x.min(y)), _=>unreachable!()
                     }.unwrap_or_else(||fail(src,*pos,"E008","Signed 64-bit overflow"))
                 }
-                Op::Guard(k,a,b,post)=>{
+                Op::Guard(k,a,b,_)|Op::CallRequires(k,a,b)=>{
                     let (x,y)=(v[*a],v[*b]);
                     let valid=match k.as_str() {
                         "<"=>x<y,">"=>x>y,"<="=>x<=y,">="=>x>=y,"=="=>x==y,"!="=>x!=y,
                         _=>unreachable!()
                     };
-                    if !valid { fail(src,*pos,if *post {"E012"} else {"E011"},"Contract failed for concrete values"); }
+                    if !valid { fail(src,*pos,if matches!(op,Op::Guard(_,_,_,true)) {"E012"} else {"E011"},"Contract failed for concrete values"); }
                     0
                 }
             }
         }
-        if inputs!=0 {self.symbolic(src);}
-        inputs
+        if inputs!=0 {self.symbolic(src,false);}
     }
-    fn symbolic(&self,src:&str) {
+    fn symbolic(&self,src:&str,helper:bool) {
         let solver=Solver::new();
         let mut script=String::from("(set-option :timeout 3000)\n(define-fun safe ((n Int)) Bool (and (<= (- 9223372036854775808) n) (<= n 9223372036854775807)))\n");
         let mut inputs=Vec::new();
@@ -125,21 +161,21 @@ impl Proof {
                 Op::Result=>format!("t{}",self.result),
                 Op::Math(k,a,b)=>{
                     let safe=format!("(safe t{i})");
-                    obligation=Some((if k=="/" {format!("(and (distinct t{b} 0) {safe})")} else {safe},"E017"));
+                    if !self.derived.contains(&i) { obligation=Some((if k=="/" {format!("(and (distinct t{b} 0) {safe})")} else {safe},"E017")); }
                     match k.as_str() {
                         "min"=>format!("(ite (<= t{a} t{b}) t{a} t{b})"),
                         "/"=>format!("(let ((q (div (abs t{a}) (abs t{b})))) (ite (= (< t{a} 0) (< t{b} 0)) q (- q)))"),
                         _=>format!("({k} t{a} t{b})")
                     }
                 }
-                Op::Guard(k,a,b,post)=>{
+                Op::Guard(k,a,b,_)|Op::CallRequires(k,a,b)=>{
                     let cmp=match k.as_str() {"=="=>"=","!="=>"distinct",x=>x};
                     let predicate=format!("({cmp} t{a} t{b})");
-                    if !post {
+                    if matches!(op,Op::Guard(_,_,_,false)) {
                         script.push_str(&format!("(assert {predicate})\n"));
                         continue;
                     }
-                    obligation=Some((predicate,"E012"));
+                    obligation=Some((predicate,if matches!(op,Op::CallRequires(..)) {"E011"} else {"E012"}));
                     "0".into()
                 }
             };
@@ -159,7 +195,7 @@ impl Proof {
                         }
                         let line=src[..*pos].matches('\n').count()+1;
                         let col=src[..*pos].rsplit('\n').next().unwrap().chars().count()+1;
-                        let msg=if code=="E017" {"Possible overflow or division by zero"} else {"Postcondition violated"};
+                        let msg=if code=="E017" {"Possible overflow or division by zero"} else if code=="E011" {"Call violates precondition"} else {"Postcondition violated"};
                         eprintln!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{msg}","counterexample":{{{}}}}}"#,pairs.join(","));
                         std::process::exit(1)
                     }
@@ -168,6 +204,14 @@ impl Proof {
                 script=format!("(pop)(assert {good})\n");
             }
         }
-        // Passing concrete defaults already witness satisfiable requirements.
+        // Named parameters have no concrete default to witness feasibility.
+        if helper {
+            script.push_str("(check-sat)");
+            match solver.ask(&script).as_str() {
+                "sat"=>{},
+                "unsat"=>fail(src,self.nodes[0].0,"E020","Inconsistent helper preconditions"),
+                _=>fail(src,self.nodes[0].0,"E018","Proof inconclusive"),
+            }
+        }
     }
 }

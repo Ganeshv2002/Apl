@@ -33,6 +33,14 @@ class Program(NamedTuple):
     context: dict
     groups: dict
     inputs: list
+    name: str
+    params: list
+    helpers: dict
+
+
+class Call(NamedTuple):
+    token: Token
+    args: tuple
 
 
 class Error(Exception):
@@ -70,6 +78,16 @@ class Parser:
         return tok
 
     def program(self):
+        self.helpers = {}
+        while True:
+            fn = self.function()
+            if fn.name == 'main':
+                self.take('')
+                return fn
+            self.helpers[fn.name] = fn
+
+    def function(self):
+        self.names = set()
         metadata = {}
         if self.current.text == 'context':
             self.take()
@@ -85,7 +103,26 @@ class Parser:
             if len(metadata)!=4:
                 raise Error(self.current,'E015','Context needs all four fields')
             self.take('}')
-        for word in ('fn', 'main', '(', ')', '->', 'Int', '{'):
+        self.take('fn')
+        symbol = self.take()
+        if (not NAME.fullmatch(symbol.text) or symbol.text in self.helpers
+                or symbol.text in RESERVED - {'main'}):
+            raise Error(symbol,'E023','Invalid or duplicate function')
+        self.take('(')
+        params = []
+        if symbol.text != 'main' and self.current.text != ')':
+            while True:
+                param = self.take()
+                if not NAME.fullmatch(param.text) or param.text in RESERVED or param.text in self.names:
+                    raise Error(param,'E002','Invalid or duplicate parameter')
+                params.append(param.text)
+                self.names.add(param.text)
+                self.take(':')
+                self.take('Int')
+                if self.current.text != ',':
+                    break
+                self.take(',')
+        for word in (')', '->', 'Int', '{'):
             self.take(word)
         statements = []
         groups = {}
@@ -97,6 +134,8 @@ class Parser:
                 self.take('{')
             pending = {}
             while self.current.text == 'let' or (not concurrent and self.current.text == 'input'):
+                if self.current.text == 'input' and symbol.text != 'main':
+                    raise Error(self.current,'E019','Use typed parameters in helpers')
                 symbolic = self.take().text == 'input'
                 name = self.take()
                 if not NAME.fullmatch(name.text) or name.text in RESERVED:
@@ -127,8 +166,7 @@ class Parser:
         self.take('return')
         value = self.expr()
         self.take('}')
-        self.take('')
-        return Program(statements, pre, post, value, metadata, groups, inputs)
+        return Program(statements, pre, post, value, metadata, groups, inputs, symbol.text, params, self.helpers if symbol.text=='main' else {})
 
     def contracts(self, keyword):
         clauses = []
@@ -157,6 +195,21 @@ class Parser:
             if len(word) > 19 or int(word) > MAX:
                 raise Error(tok, 'E004', 'Literal exceeds 19 digits or signed 64-bit range')
             left = (tok,)
+        elif NAME.fullmatch(word) and self.current.text == '(':
+            if word not in self.helpers:
+                raise Error(tok,'E021','Unknown or recursive helper')
+            self.take('(')
+            args = []
+            if self.current.text != ')':
+                while True:
+                    args.append(self.expr())
+                    if self.current.text != ',':
+                        break
+                    self.take(',')
+            self.take(')')
+            if len(args) != len(self.helpers[word].params):
+                raise Error(tok,'E022','Wrong argument count')
+            left = Call(tok,tuple(args))
         elif word in self.names:
             left = (tok,)
         elif NAME.fullmatch(word):
@@ -170,6 +223,10 @@ class Parser:
 
 
 def evaluate(node, env):
+    if isinstance(node,Call):
+        helpers = env[None]
+        args = [evaluate(arg,env) for arg in node.args]
+        return run(helpers[node.token.text],args,helpers)
     tok = node[0]
     op = tok.text
     if len(node) == 1:
@@ -193,8 +250,9 @@ def validate(clauses, env, code):
             raise Error(op, code, 'Contract failed')
 
 
-def run(program):
-    env = {}
+def run(program, args=(), helpers=None):
+    env = dict(zip(program.params,args))
+    env[None] = program.helpers if helpers is None else helpers
     for name, node in program.bindings:
         env[name] = evaluate(node, env)
     validate(program.requires, env, 'E011')
@@ -204,6 +262,8 @@ def run(program):
 
 
 def rust_expr(node):
+    if isinstance(node,Call):
+        return 'apl_'+node.token.text+'('+', '.join(map(rust_expr,node.args))+')'
     word = node[0].text
     if len(node) == 1:
         return f'{int(word)}i64' if word.isdigit() else 'v_' + word
@@ -215,7 +275,9 @@ def rust_expr(node):
 
 
 def emit_rust(program):
-    lines = ['fn main() {']
+    lines = [emit_rust(helper).rstrip() for helper in program.helpers.values()]
+    params = ', '.join('v_'+name+': i64' for name in program.params)
+    lines.append('fn main() {' if program.name=='main' else f'fn apl_{program.name}({params}) -> i64 {{')
 
     def checks(clauses, code):
         failures = []
@@ -257,17 +319,20 @@ def emit_rust(program):
     checks(program.requires, 'E011')
     lines.append(f'    let v_result = {rust_expr(program.value)};')
     checks(program.ensures, 'E012')
-    lines.append('    println!("{}", v_result);')
+    lines.append('    println!("{}", v_result);' if program.name=='main' else '    v_result')
     return '\n'.join(lines + ['}'])
 
 
 def inspect_program(program, source):
     def tree(node):
+        if isinstance(node,Call):
+            return ['call',node.token.text,*map(tree,node.args)]
         word = node[0].text
         if len(node) == 1:
             return int(word) if word.isdigit() else word
         return [word, tree(node[1]), tree(node[2])]
-    return dict(schema=1, context=program.context, groups=program.groups, inputs=program.inputs, revision=hashlib.sha256(source.encode()).hexdigest(),
+    return dict(schema=1, name=program.name,params=program.params,
+                helpers=[inspect_program(fn,source) for fn in program.helpers.values()],context=program.context, groups=program.groups, inputs=program.inputs, revision=hashlib.sha256(source.encode()).hexdigest(),
                 intent=[line.strip()[len('// intent '):].strip() for line in source.split('\n')
                         if line.strip().startswith('// intent ')],
                 bindings=[[name, tree(node)] for name, node in program.bindings],
@@ -276,6 +341,8 @@ def inspect_program(program, source):
 
 
 def rename(source, program, old, new):
+    if program.helpers:
+        raise Error(Token(old,1,1),'E013','Rename currently supports single-function files')
     # With a single flat scope, every token matching a declared name resolves to it.
     names = dict(program.bindings)
     if old not in names or not NAME.fullmatch(new) or new in RESERVED or new in names:

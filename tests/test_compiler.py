@@ -150,3 +150,26 @@ class Compiler(unittest.TestCase):
         self.assertGreater(case['pay']*case['rate'],2**63-1)
         sp.run([self.compiler,'build','examples/safe_payroll.apl','-o',self.binary],check=True)
         self.assertEqual(sp.check_output([self.binary]),b'400\n')
+
+    def test_functions(self):
+        src=Path('examples/functions.apl').read_text()
+        program=Parser(src).program()
+        self.assertEqual(run(program),500)
+        self.assertEqual(self.emit(src).stdout,emit_rust(program)+'\n')
+        info=json.loads(sp.check_output([self.compiler,'context',self.source]))
+        self.assertEqual(info['functions'][1]['calls'],['savings'])
+        self.assertEqual(info['functions'][-1]['calls'],['capped','premium'])
+        sp.run([self.compiler,'build',self.source,'-o',self.binary],check=True)
+        self.assertEqual(sp.check_output([self.binary]),b'500\n')
+        for broken, code in [
+            (src.replace('pay / 20','pay + 1'),'E017'),
+            (src.replace('pay >= 0','pay >= 1',1),'E011'),
+            (src.replace('savings(pay)','savings()'),'E022'),
+            (src.replace('savings(pay)','capped(pay, limit)'),'E021'),
+            (src.replace('pay / 20','premium(pay)'),'E021'),
+            (src.replace('requires pay >= 0','requires pay >= 0 requires pay < 0',1),'E020'),
+            (src.replace('fn premium','fn savings'),'E023')]:
+            with self.subTest(code=code):
+                self.source.write_text(broken)
+                err=sp.run([self.compiler,'check',self.source],capture_output=True)
+                self.assertEqual(json.loads(err.stderr)['code'],code)

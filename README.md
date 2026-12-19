@@ -136,3 +136,9 @@ fn main() -> Int {
 Compile [parallel.apl](examples/parallel.apl) with the native compiler. Each group starts two to eight scoped OS threads. A worker reads only immutable integers defined before the group. All handles join before results are consumed. Duplicate names, sibling dependencies and invalid group sizes fail compilation. Sequential groups are allowed. Nesting, shared mutation, cancellation and asynchronous I/O are unsupported. Arithmetic traps can panic a worker. The other workers finish before the group propagates failure. A group runs before main's preconditions, like other bindings.
 
 The reference interpreter evaluates independent expressions serially. Z3 verifies their arithmetic and contracts, with no scheduling or thread-resource guarantees. Thread creation costs more than the tiny arithmetic in this demonstration. No concurrency speedup is claimed.
+
+## Typed helper functions
+
+[functions.apl](examples/functions.apl) defines two independent calculations and a cap. Declare each helper before its callers and finish with a parameterless main. Parameters and return values are Int. Recursion and forward references are rejected. Only main can introduce symbolic input defaults. The verifier checks every helper, including unused ones, for all admissible parameter values. Each caller must establish the callee's preconditions. A binding runs before its own function's requires clauses, so put calls that rely on those clauses in the return expression.
+
+Native context reports one entry per function and its direct calls. The Python interpreter supports calls and independent clean verification. The rename preview is limited to single-function files.
