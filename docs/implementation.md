@@ -1,26 +1,52 @@
 # General-purpose APL implementation plan
 
-**Planning only.** [Usage](usage.md) describes shipping syntax. [The comparison](rust-comparison.md) comes before extensions. [The task register](../plan/tasks.tsv) tracks research packages. The steps below split those packages into implementable changes. Package completion still requires every mapped checklist item.
+**Keep Rust for code generation.** APL owns the language rules and proofs. Rust turns the generated program into a native executable. Changing the backend would leave the duplicate parsing work in place.
+
+| Question | Current decision |
+|---|---|
+| Can agents maintain APL more cheaply? | [Run the enhanced Rust comparison](rust-comparison.md) before expanding syntax. |
+| What can move ahead now? | Improve contracts, remove duplicate compiler work and test proof designs. |
+| What would justify another backend? | A repeatable bottleneck in realistic builds or a required target that Rust cannot serve. |
+| Where is the current language defined? | [Usage and grammar](usage.md) and [running examples](../examples). |
 
 ## Handoff for Claude, Codex or another agent
 
-1. Start from GitHub main. Read AGENTS.md and run `python3 tools/plan.py`. The next task is A01 while the checklist is empty. Read [the comparison protocol](rust-comparison.md) before implementing anything. The baseline for language behavior is [76d658a](https://github.com/Ganeshv2002/Apl/commit/76d658a9c66cb3892cf91992209e91b992c88f0e).
-2. First patch a public fixture manifest and validator for P01–P06 with separate T01–T12 specifications. Include a valid and a deliberately corrupt manifest test. Never commit private cases or use public examples as held-out results. Finish negative controls and evaluator isolation before claiming A01.
-3. Next instrument A02. A03 and A04 may freeze current grammar and diagnostics without introducing syntax. Run A05 before B01. The task selector checks completion, not scientific outcomes. A completed comparison with a negative or inconclusive decision still pauses language expansion. Attach the decision to checklist C03 and link it from this page.
-4. For each milestone record base revision, exact commands, skips, minimized failures, evidence, decision and next unblocked task in the commit or linked report. Run `python3 -m unittest discover -s tests -v`, inspect skips, commit the scoped patch, push and verify main. Preserve existing changes and historical results.
+1. Read AGENTS.md and run `python3 tools/plan.py`. Check the [task register](../plan/tasks.tsv) before changing any checklist status.
+2. Resume [A01 evaluator isolation](../benchmarks/agent/README.md). The public fixtures, balanced schedule and offline ledger exist. Real worker isolation, trusted grading and usage capture remain open.
+3. Use the frozen language revision for A05. The task selector cannot interpret results. Record the decision at checklist C03. A negative or inconclusive result pauses syntax expansion.
+4. Run `python3 -m unittest discover -s tests -v`. Report skips, preserve failing cases, commit scoped changes and verify the remote revision.
 
 ## What is already implemented
 
-Checked i64 arithmetic, comparison predicates, lazy if/else expressions with branch-specific proof obligations, functions, immutable Int records, fixed lists of 1–64 integers, expanded folds, scoped OS threads, command-line inputs and a session proof cache. Conditions do not give users first-class Bool values. A fold expands a finite sequence and provides no rule for arbitrary loops. Only a single file is compiled. See [examples](../examples) and [tests](../tests/test_compiler.py).
+APL handles checked i64 arithmetic, functions, immutable integer records, conditional expressions, lists and scoped OS threads. The compiler works on a single file and caches proofs during a session.
+
+Two limits matter for planning. Comparisons can control a branch but cannot be stored as Boolean values. A fold expands up to 64 elements. It cannot prove a loop over a runtime-sized input.
 
 ## Foundation before feature work
 
-**B01–B02 · One production front end.** The native parser currently resolves names, emits Rust and creates proof nodes during parsing. The Python parser, emitter and verifier duplicate much of that work. Move incrementally.
+| Area | Landed | Next |
+|---|---|---|
+| Native front end | [Parsing and declaration resolution](../compiler/frontend.rs) live outside the CLI driver. | Extract source-spanned syntax nodes and typed operations before emitting Rust or proof obligations. |
+| Code generation | Native Rust owns production emission. Python delegates executable builds after reference verification. | Keep the [old emitter](../tests/reference_codegen.py) frozen for differential tests only. |
+| Python compatibility | The interpreter, inspector, rename preview and independent verifier still parse the reference subset. | Expose versioned native operations and move CLI clients over one at a time. Preserve diagnostics and installation behavior. |
+| Regression tests | [1,000 generated expressions](../tests/test_differential.py) exercise debug and optimized builds. | Add generated failing programs, normalized diagnostics and automatic failure reduction. |
+| Incremental verification | Edits invalidate direct and transitive callers. | Add typed dependency keys for layouts, contracts and effects. Require clean-build agreement before reusing more proofs. |
 
-1. Freeze CLI exit codes, JSON schemas, source locations, evaluation order and representative generated behavior. Snapshot valid and invalid cases including branch guards, record layouts, failed session recovery and concurrent groups. Add a minimum of 1,000 seeded differential expressions and keep minimized mismatches.
-2. Extract Rust lexing and parsing into source-spanned syntax nodes. Resolve names to stable symbol IDs, then produce a typed representation with explicit branches, calls, effects, moves and cleanup. Validate it before use. Give proof generation and backend lowering independent traversals. Compare old and new outputs while migrating one construct at a time.
-3. Expose versioned inspect, check, run and context operations over the native CLI. Make Python a client and keep a small independent evaluator for the old subset plus independent domain oracles. New language syntax belongs in Rust once. Retire duplicate production paths only after compatibility, documented CLI installation and golden tests pass. A common parser makes independent source-level negative tests more important.
-4. Cache by semantic representation, referenced type layouts, transitive dependencies, compiler and solver settings. Invalidate inlined body changes. Skip caller proofs on unchanged contracts only after modular proof isolation is demonstrated. Compare every warm result to a clean rebuild through renames, removals and failed proofs. Keep presentation metadata in a separate index.
+## How we will approach loops
+
+Imagine a loop that adds two units per item. At the start of each iteration, the total must equal twice the number of processed items. That relationship is the **invariant**. The number of items left is the **termination measure**.
+
+The [solver experiment](../tests/test_loop_obligations.py) checks this relationship for arbitrary admissible lengths. It assumes a nonnegative length no greater than half the signed 64-bit maximum.
+
+| Proof question | Broken version caught |
+|---|---|
+| Does the invariant hold initially? | Start with one unit. |
+| Does an iteration preserve it? | Add three units per item. |
+| Does arithmetic stay in range? | Permit a length that overflows the total. |
+| Does remaining work decrease? | Leave both cursor and total unchanged. |
+| Does the exit state satisfy the requirement? | Consistently count only one unit per item. |
+
+The experiment supplies the invariant explicitly. It has no connection to the production parser. Start with compiler-supplied rules for recognized counting patterns. For other loops, require an explicit invariant and decreasing measure or report the unproved obligation. Reject an unsupported or inconclusive total proof.
 
 ## Seven workstreams after a positive decision
 

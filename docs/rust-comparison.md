@@ -1,10 +1,20 @@
 # A05 · Does APL earn its own syntax?
 
-**Status — proposed experiment. No agent trials have run under this protocol.** This is the early comparison for checklist C03. The work package named C03 covers pure contracts later. Keep the [12 service tasks](PLAN.md#paired-evaluation) separate. They require features the current compiler lacks.
+**No live trials yet.** [The offline pilot](../benchmarks/agent/README.md) prepares 108 jobs. The [later service experiment](PLAN.md#paired-evaluation) is separate.
 
-## Decision
+## What would change our decision?
 
-For the same maintenance task, how much does an independently correct change cost when the agent can use comparable Rust tools? Compare enhanced Rust with APL first. Compare ordinary Rust with enhanced Rust to estimate how much of any gain came from tooling. Model familiarity with Rust is part of the real adoption cost. Charge the APL guide to the trial.
+The main comparison is APL against Rust equipped with equivalent tools. Ordinary Rust tells us what the tooling alone contributes. Charge each agent for the instructions it reads, including the unfamiliar language guide.
+
+| Outcome | Action |
+|---|---|
+| Both model families use at least 30% fewer tokens per accepted edit in APL, with no drop in observed acceptance and no critical breach | Confirm on unseen repositories. |
+| Enhanced Rust matches or beats APL on correctness and cost in confirmation | Invest in the tooling and retain APL as an experimental subset. |
+| A control is missing, model families disagree or the result is uncertain | Keep the decision open and address the specific uncertainty. |
+
+A faster generated binary cannot answer the maintenance question. Keep [performance measurements](../benchmarks/verified.md) for regressions.
+
+## What each agent receives
 
 | Arm | Available to agent | Required evidence before launch |
 |---|---|---|
@@ -18,12 +28,30 @@ All arms get identical task text, business information, public examples, repair 
 
 [Public pilot fixtures and offline validation](../benchmarks/agent/README.md) are available. A01 remains open pending isolation and independent grading.
 
-1. **A01, freeze tasks.** Add a versioned public manifest under benchmarks/agent with fixture hashes, allowed paths, expected observations, obligations, budgets, tool versions, seeds and a pinned repository revision. Keep gold solutions, private variants, mutation oracles and the independent evaluator outside the checkout. Freeze the later T01–T12 specifications separately. No need to build a service for this pilot.
-2. **A02, verify measurement.** Run a synthetic accepted change, timeout, failed repair, duplicate event and missing usage through the runner. Check totals against hand calculations and [the ledger](../tools/experience.py). Persist model version, harness revision, pairing ID, arm order, cache usage, tool calls, proof time and wall time in a separate trial manifest. The existing reducer alone cannot establish pairing or validation.
-3. **A05a, build the strongest usable Rust baseline.** Start with normal Rust source and compiler JSON. Resolve symbol definitions and references with a pinned Rust analysis tool. Add an adapter to report callers, source, intent, architecture and business rules from the checkout. Run the same query suite on APL. Include ambiguous names, stale anchors and irrelevant files. Never return hidden expectations.
-4. **A05b, qualify the proof tools.** Try [Verus](https://github.com/verus-lang/verus) for contracts over supported Rust, [Kani](https://github.com/model-checking/kani) for harness-based checks and [Prusti](https://github.com/prusti/prusti) as an alternative contract adapter. Record exact versions, compatible toolchains, trusted assumptions, authoring effort and unsupported constructs. Choose the primary configuration on disjoint calibration tasks before measuring outcomes. Verify the actual changed implementation. A detached proof of a hand-translated copy does not qualify. If annotations change the dialect, report that explicitly and retain an idiomatic Rust tooling-only control.
-5. **A05c, validate parity.** For every obligation compare input domains, overflow, division, call requirements, branch reachability and completeness. Distinguish all-input proof, bounded exploration, runtime guard and test. Report bounds and unwinding checks. A bounded result only qualifies for an identical demonstrably exhausted domain. If parity fails, publish the gap and a separate tools-only analysis. Leave the language decision open.
-6. **A05d, run and decide.** Use fresh worktrees, independent sessions, randomized balanced arm order and an external validator. Publish attempted counts, failures, paired effects, uncertainty, tool setup cost and a decision record. Do not change the compiler or tune prompts mid-batch. No paid runs are authorized by this document.
+
+### A01, freeze tasks
+
+Add a versioned public manifest under benchmarks/agent with fixture hashes, allowed paths, expected observations, obligations, budgets, tool versions, seeds and a pinned repository revision. Keep gold solutions, private variants, mutation oracles and the independent evaluator outside the checkout. Freeze the later T01–T12 specifications separately. No need to build a service for this pilot.
+
+### A02, verify measurement
+
+Run a synthetic accepted change, timeout, failed repair, duplicate event and missing usage through the runner. Check totals against hand calculations and [the ledger](../tools/experience.py). Persist model version, harness revision, pairing ID, arm order, cache usage, tool calls, proof time and wall time in a separate trial manifest. The existing reducer alone cannot establish pairing or validation.
+
+### A05a, build the strongest usable Rust baseline
+
+Start with normal Rust source and compiler JSON. Resolve symbol definitions and references with a pinned Rust analysis tool. Add an adapter to report callers, source, intent, architecture and business rules from the checkout. Run the same query suite on APL. Include ambiguous names, stale anchors and irrelevant files. Never return hidden expectations.
+
+### A05b, qualify the proof tools
+
+Try [Verus](https://github.com/verus-lang/verus) for contracts over supported Rust, [Kani](https://github.com/model-checking/kani) for harness-based checks and [Prusti](https://github.com/prusti/prusti) as an alternative contract adapter. Record exact versions, compatible toolchains, trusted assumptions, authoring effort and unsupported constructs. Choose the primary configuration on disjoint calibration tasks before measuring outcomes. Verify the actual changed implementation. A detached proof of a hand-translated copy does not qualify. If annotations change the dialect, report that explicitly and retain an idiomatic Rust tooling-only control.
+
+### A05c, validate parity
+
+For every obligation compare input domains, overflow, division, call requirements, branch reachability and completeness. Distinguish all-input proof, bounded exploration, runtime guard and test. Report bounds and unwinding checks. A bounded result only qualifies for an identical demonstrably exhausted domain. If parity fails, publish the gap and a separate tools-only analysis. Leave the language decision open.
+
+### A05d, run and decide
+
+Use fresh worktrees, independent sessions, randomized balanced arm order and an external validator. Publish attempted counts, failures, paired effects, uncertainty, tool setup cost and a decision record. Do not change the compiler or tune prompts mid-batch. No paid runs are authorized by this document.
 
 ## Six matched tasks using existing syntax
 
@@ -42,11 +70,27 @@ P01 is a retrieval task. Score it separately by accuracy, time and tokens to fir
 
 Use a trusted build entry point, read-only tests, isolated output, no worker network and explicit limits. Validate exact allowed diffs and regenerate outputs from source. Seed constant zero, missing cap, swapped units, weakened precondition, skipped tests, stale binary, hard-coded defaults, timeout and swallowed error. Every mutant must fail and known-correct solutions must pass all arms. A harness defect invalidates the affected block. Preserve it in the audit log and repeat the entire matched block after a versioned fix. Ordinary failed attempts remain charged.
 
-## Analysis and stop rules
+## Trial budget
 
-- Proposed pilot size is six tasks × three arms × two model families × three fresh repetitions = **108 primary trials**, of which 90 are edits. Report added controls and follow-ups separately. Calibrate limits on unrelated examples, then freeze them. Starting ceilings per trial are 40,000 total model tokens, 40 tool calls, three repairs and 15 minutes. At these ceilings even the primary pilot could consume 4.32 million tokens. Start with a no-model dry run.
-- Within each model family, divide total recorded input plus output tokens across **all** edit attempts by accepted changes. Include docs, tool replies and failed retries once. Track billed cost separately. Missing usage makes that comparison unknown. Zero accepted edits makes the ratio undefined. Report first-pass and final acceptance, critical breaches, repairs, median and p95 wall time, and unrelated changes. Keep model-specific tokenizers separate.
-- Pair by task, variant, model and repetition. Resample task clusters with all arms together, 10,000 draws and a frozen seed. Publish paired 95% intervals, per-task effects and raw counts. Five edit families make this a screening experiment. Do not claim general superiority from it.
-- **Continue to held-out confirmation** only if each family has at least 30% fewer tokens per accepted edit than enhanced Rust, no lower observed acceptance and no critical breach. Freeze an unseen repository set and sample size from pilot variance before running it. Require the same targets and intervals supporting savings and no acceptance loss before broad expansion. Report model disagreement separately.
-- **Invest in Rust tooling** if enhanced Rust matches or beats APL in correctness and cost on confirmation. Preserve APL as an experimental verified subset. **Inconclusive** covers mixed outcomes, weak controls, missing data and intervals spanning incompatible decisions. Resolve the identified uncertainty before expanding syntax. Record the decision even when negative.
-- Keep the [existing microbenchmarks](../benchmarks/verified.md) as regression checks. Reopen backend optimization only for an observed workload bottleneck. Later D04 uses matched offered load, error rates, memory, cold builds, cancellation and service latency. Host-loop timings cannot answer this experiment.
+| Item | Proposed limit |
+|---|---:|
+| Model tokens per attempt including repairs | 40,000 |
+| Tool calls | 40 |
+| Repairs | 3 |
+| Wall time | 15 minutes |
+
+Six tasks, three arms, two model families and three repetitions give 108 trials. The primary batch ceiling is 4.32 million tokens. Use disjoint calibration tasks before finalizing budgets. No paid trials are scheduled by this plan.
+
+## Scoring
+
+**Finding code.** Score the 18 P01 trials separately. Measure accuracy, time and tokens to the first correct source span.
+
+**Editing code.** For the 90 edit trials, divide total input and output tokens across all attempts by independently accepted changes. Include documentation, tool replies and retries once. Keep model families separate. Missing usage makes the result unknown. Zero accepted changes leaves the ratio undefined.
+
+**Quality.** Publish first-pass and final acceptance, critical breaches, repairs, unrelated changes, billed cost and median and p95 time. Report follow-ups separately to expose regressions during handoff.
+
+**Uncertainty.** Match task, variant, model and repetition. Resample whole task clusters with all arms together, using 10,000 draws and a frozen seed. Publish per-task results, raw counts and paired 95% intervals.
+
+Five edit families support a screening decision only. Freeze unseen repositories and the confirmation sample size using pilot variance before running confirmation. Require the same savings target and intervals supporting savings and no acceptance loss before expanding syntax.
+
+D04 later checks throughput, errors, memory, cold builds, cancellation and latency at matched offered load.
