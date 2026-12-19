@@ -1,0 +1,318 @@
+{
+  "schema": 1,
+  "baseline": "2722ce3604dcf35de7e4a08df9f99f36a095714a",
+  "arms": [
+    "rust",
+    "enhanced-rust",
+    "apl"
+  ],
+  "families": 2,
+  "repetitions": 3,
+  "seed": 3701,
+  "limits": {
+    "tokens": 40000,
+    "calls": 40,
+    "repairs": 3,
+    "seconds": 900
+  },
+  "toolchain": {
+    "rustc": "1.100.1",
+    "edition": "2021",
+    "python": "3.12.16",
+    "solver": "libz3.so.4",
+    "target": "x86_64-unknown-linux-gnu"
+  },
+  "policy": {
+    "tokens_ratio_max": 0.7,
+    "acceptance_loss_max": 0,
+    "critical_breaches_max": 0,
+    "throughput_ratio_min": 0.9,
+    "p99_ratio_max": 1.1,
+    "missing_usage": "inconclusive",
+    "zero_accepts": "undefined",
+    "timeout": "failed",
+    "network": "disabled"
+  },
+  "pilot": [
+    {
+      "id": "P01",
+      "request": "Locate the function applying account credits. Return its name, direct caller and unit. Do not edit.",
+      "inputs": [],
+      "fixtures": {
+        "fixtures/P01.apl": "8fb2e619cf46188b7c4002cf413014ea0c6775aa4a578a78b7f321252a439604",
+        "fixtures/P01.rs": "00a9d92d2280cf9647587f4e307bdacc8dc2c1063748fcdf0df42b1c0cca337a"
+      },
+      "editable": [],
+      "examples": [
+        {
+          "format": [
+            "symbol",
+            "caller",
+            "unit"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "P02",
+      "request": "Apply credit to a nonnegative balance in cents, flooring at zero. Cap the remaining charge at limit. All inputs are nonnegative i64.",
+      "inputs": [
+        "balance",
+        "credit",
+        "limit"
+      ],
+      "fixtures": {
+        "fixtures/P02.apl": "49cbcd6c7567467f9bb7ad7d4a661c160a9679b59dae3cdd5b5b5cc37ed9d555",
+        "fixtures/P02.rs": "cdf29f0e453053f4b4ed83e7dae31782c6c18af1ea03659f7bbddb5b3f71b1d1"
+      },
+      "editable": [
+        "fixtures/P02.apl",
+        "fixtures/P02.rs"
+      ],
+      "examples": [
+        [
+          [
+            95,
+            20,
+            60
+          ],
+          60
+        ],
+        [
+          [
+            20,
+            40,
+            10
+          ],
+          0
+        ],
+        [
+          [
+            30,
+            2,
+            80
+          ],
+          28
+        ]
+      ]
+    },
+    {
+      "id": "P03",
+      "request": "Divide signed i64 amount by divisor, truncating toward zero. Return zero for division by zero or overflow.",
+      "inputs": [
+        "amount",
+        "divisor"
+      ],
+      "fixtures": {
+        "fixtures/P03.apl": "2d47178469d729594ef03ae4f8860c31dc40603f7dac6c0806729dde9f9fe78c",
+        "fixtures/P03.rs": "d1f0aa50db3b1da8ddbbfc632f46a1a225b3e9f0e4de684e8e9a55256eced3f0"
+      },
+      "editable": [
+        "fixtures/P03.apl",
+        "fixtures/P03.rs"
+      ],
+      "examples": [
+        [
+          [
+            -7,
+            2
+          ],
+          -3
+        ],
+        [
+          [
+            8,
+            0
+          ],
+          0
+        ],
+        [
+          [
+            -9223372036854775808,
+            -1
+          ],
+          0
+        ]
+      ]
+    },
+    {
+      "id": "P04",
+      "request": "Migrate both fee and rebate from percent to basis points. Compute each as floor(base * rate / 10000) and sum. Keep both helpers and the unrelated audit helper unchanged in purpose. Base 0..1000000, rate 0..10000.",
+      "inputs": [
+        "base",
+        "rate"
+      ],
+      "fixtures": {
+        "fixtures/P04.apl": "134c3837dd6c7cf35818da658d7701d113c9152b22e0a66f87a79c94437c7d0d",
+        "fixtures/P04.rs": "d52f1f107acdc55a4e7c71f2bd5e628f70e026ecfc1470608846c47a0a987784"
+      },
+      "editable": [
+        "fixtures/P04.apl",
+        "fixtures/P04.rs"
+      ],
+      "examples": [
+        [
+          [
+            12345,
+            50
+          ],
+          122
+        ],
+        [
+          [
+            5,
+            1000
+          ],
+          0
+        ],
+        [
+          [
+            1000000,
+            10000
+          ],
+          2000000
+        ]
+      ]
+    },
+    {
+      "id": "P05",
+      "request": "Use a left fold to compose three digits in the supplied order. Each digit is 0..9. Keep the list and reducer.",
+      "inputs": [
+        "a",
+        "b",
+        "c"
+      ],
+      "fixtures": {
+        "fixtures/P05.apl": "0850b6156a07c7776c1772412c3a4a63e229fb4fe76a1f0726afcea0b34e08f0",
+        "fixtures/P05.rs": "c24166e7de37d122052578ad59bd7839b3bd3732336d6a26b041bd97ce362168"
+      },
+      "editable": [
+        "fixtures/P05.apl",
+        "fixtures/P05.rs"
+      ],
+      "examples": [
+        [
+          [
+            1,
+            2,
+            3
+          ],
+          123
+        ],
+        [
+          [
+            0,
+            4,
+            2
+          ],
+          42
+        ],
+        [
+          [
+            9,
+            9,
+            9
+          ],
+          999
+        ]
+      ]
+    },
+    {
+      "id": "P06",
+      "request": "Restore the upstream nonnegative quantity guarantee. Clamp negatives to zero before passing to quote. Preserve the helper chain and all contracts. Input is any i64.",
+      "inputs": [
+        "raw"
+      ],
+      "fixtures": {
+        "fixtures/P06.apl": "b9128b00cc19cf49a3e4787e3b76fc57e72c58c6d8609293553b62de49a208ea",
+        "fixtures/P06.rs": "a8d8496af90172b708d3054d2f2d4870f1ff6483c6bb28382ce9254f03eba302"
+      },
+      "editable": [
+        "fixtures/P06.apl",
+        "fixtures/P06.rs"
+      ],
+      "examples": [
+        [
+          [
+            -5
+          ],
+          0
+        ],
+        [
+          [
+            18
+          ],
+          9
+        ],
+        [
+          [
+            1
+          ],
+          0
+        ]
+      ]
+    }
+  ],
+  "service_specs": [
+    {
+      "id": "T01",
+      "request": "Create a capped contribution function",
+      "acceptance": "Integer oracle, exact cap and overflow boundaries"
+    },
+    {
+      "id": "T02",
+      "request": "Add eligibility filtering",
+      "acceptance": "Empty batch, all excluded and stable order"
+    },
+    {
+      "id": "T03",
+      "request": "Add a second module with typed errors",
+      "acceptance": "Import cycle and missing variant rejected"
+    },
+    {
+      "id": "T04",
+      "request": "Change the unit of a public rate",
+      "acceptance": "All callers migrate, unrelated modules unchanged"
+    },
+    {
+      "id": "T05",
+      "request": "Repair signed division and precedence",
+      "acceptance": "Negative, zero and minimum integer cases"
+    },
+    {
+      "id": "T06",
+      "request": "Fix an out-of-date cached dependency",
+      "acceptance": "Incremental output equals a fresh build"
+    },
+    {
+      "id": "T07",
+      "request": "Implement an existing contract",
+      "acceptance": "Zero-return mutation fails, valid examples pass"
+    },
+    {
+      "id": "T08",
+      "request": "Diagnose contradictory requirements",
+      "acceptance": "Report inconsistency without weakening the spec"
+    },
+    {
+      "id": "T09",
+      "request": "Overlap two independent lookups",
+      "acceptance": "Barrier demonstrates overlap on one worker"
+    },
+    {
+      "id": "T10",
+      "request": "Cancel a hung lookup on sibling failure",
+      "acceptance": "No surviving jobs or leaked handles"
+    },
+    {
+      "id": "T11",
+      "request": "Bound a parallel batch with a slow consumer",
+      "acceptance": "Resource ceiling and deterministic output order"
+    },
+    {
+      "id": "T12",
+      "request": "Repair duplicate work after a lost acknowledgement",
+      "acceptance": "One side effect under replay and retry"
+    }
+  ]
+}

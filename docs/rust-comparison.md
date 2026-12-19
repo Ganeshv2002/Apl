@@ -16,6 +16,8 @@ All arms get identical task text, business information, public examples, repair 
 
 ## A01 → A02 → A05
 
+[Public pilot fixtures and offline validation](../benchmarks/agent/README.md) are available. A01 remains open pending isolation and independent grading.
+
 1. **A01, freeze tasks.** Add a versioned public manifest under benchmarks/agent with fixture hashes, allowed paths, expected observations, obligations, budgets, tool versions, seeds and a pinned repository revision. Keep gold solutions, private variants, mutation oracles and the independent evaluator outside the checkout. Freeze the later T01–T12 specifications separately. No need to build a service for this pilot.
 2. **A02, verify measurement.** Run a synthetic accepted change, timeout, failed repair, duplicate event and missing usage through the runner. Check totals against hand calculations and [the ledger](../tools/experience.py). Persist model version, harness revision, pairing ID, arm order, cache usage, tool calls, proof time and wall time in a separate trial manifest. The existing reducer alone cannot establish pairing or validation.
 3. **A05a, build the strongest usable Rust baseline.** Start with normal Rust source and compiler JSON. Resolve symbol definitions and references with a pinned Rust analysis tool. Add an adapter to report callers, source, intent, architecture and business rules from the checkout. Run the same query suite on APL. Include ambiguous names, stale anchors and irrelevant files. Never return hidden expectations.
