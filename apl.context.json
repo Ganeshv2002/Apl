@@ -131,7 +131,7 @@
         "def test_build_gate("
       ],
       "compiler/aplc.rs": [
-        "let inputs=proof.check"
+        "f.proof.verify("
       ],
       "compiler/proof.rs": [
         "fn symbolic(",
@@ -199,6 +199,35 @@
       ],
       "tests/test_context.py": [
         "def test_links("
+      ]
+    }
+  },
+  "compiler.incremental": {
+    "functionality": "Incremental verification caches successful function proofs within a persistent session.",
+    "architecture": "The parser records tokens and direct calls. A topological pass propagates invalidations to callers.",
+    "intent": "Reduce agent repair time while matching fresh verification. Retain only the last successful revision.",
+    "business": "An edit to savings invalidates capped and main while the independent premium calculation remains reusable.",
+    "aliases": [
+      "edit",
+      "cache",
+      "stale",
+      "invalidate",
+      "recheck",
+      "dependencies",
+      "reuse"
+    ],
+    "anchors": {
+      "compiler/aplc.rs": [
+        "type Cache =",
+        "f.calls.is_disjoint",
+        "*cache=funcs.into_iter()"
+      ],
+      "tests/test_compiler.py": [
+        "def test_incremental_edits",
+        "def test_incremental_contract_edges"
+      ],
+      "benchmarks/incremental.py": [
+        "def differential("
       ]
     }
   }

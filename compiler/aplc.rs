@@ -1,14 +1,19 @@
 // Native build path for APL's integer grammar. apl.py is the reference interpreter.
 mod proof;
 use proof::{Proof,Expr};
-use std::{collections::{HashSet,BTreeSet,BTreeMap}, env, fs, io::Write, process::{self, Command, Stdio}};
+use std::{collections::{HashSet,BTreeSet,BTreeMap}, env, fs, io::{BufRead,Write}, process::{self, Command, Stdio}};
+
+// Abort just this request. Unexpected panics are never treated as diagnostics.
+struct Diagnostic(String);
+fn reject(message:String) -> ! {
+    std::panic::resume_unwind(Box::new(Diagnostic(message)))
+}
 
 fn fail(src: &str, offset: usize, code: &str, message: &str) -> ! {
     let prefix = &src[..offset];
     let line = prefix.matches('\n').count() + 1;
     let col = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
-    eprintln!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{message}"}}"#);
-    process::exit(1)
+    reject(format!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{message}"}}"#))
 }
 
 fn identifier(s: &str) -> bool {
@@ -16,6 +21,7 @@ fn identifier(s: &str) -> bool {
 }
 
 struct Function {
+    tokens:Vec<String>,
     proof:Proof,
     params:usize,
     calls:BTreeSet<String>,
@@ -30,6 +36,7 @@ fn reserved(name:&str) -> bool {
 }
 
 struct Parser<'a> {
+    tokens:Vec<String>,
     functions:BTreeMap<String,Function>,
     calls:BTreeSet<String>,
     src: &'a str,
@@ -42,6 +49,7 @@ struct Parser<'a> {
 impl<'a> Parser<'a> {
     fn advance(&mut self) -> &'a str {
         let prev = self.token;
+        self.tokens.push(prev.to_owned());
         let mut rest = &self.src[self.offset + prev.len()..];
         loop {
             rest = rest.trim_start();
@@ -195,6 +203,7 @@ impl<'a> Parser<'a> {
             self.advance();
         }
         let first = self.offset;
+        self.tokens.clear(); // Ignore metadata, comments and whitespace.
         let fields=meta.iter().map(|(k,v)|format!("\"{k}\":{}",quote(v))).collect::<Vec<_>>().join(",");
 
         self.take("fn");
@@ -290,6 +299,7 @@ impl<'a> Parser<'a> {
         if symbol=="main" {out.push_str("    println!(\"{}\", v_result);\n}\n");}
         else {out.push_str("    v_result\n}\n");}
         self.functions.insert(symbol.into(),Function{
+            tokens:std::mem::take(&mut self.tokens),
             proof:std::mem::take(&mut self.proof), params:params.len(),
             calls:std::mem::take(&mut self.calls),rust:out,metadata:fields,start:first,end,
         });
@@ -314,15 +324,13 @@ fn literal(s: &str) -> bool {
     s.strip_suffix("i64").is_some_and(|x| x.parse::<i64>().is_ok())
 }
 
-fn main() -> std::io::Result<()> {
-    let args: Vec<_> = env::args().collect();
-    if !((args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check")) ||
-        (args.len()==5 && args[1]=="build" && args[3]=="-o")) {
-        eprintln!("Usage: aplc check FILE | aplc context FILE | aplc emit-rust FILE | aplc build FILE -o OUTPUT");
-        process::exit(2);
-    }
+// Only the last completely proved revision is trusted. An in-process cache
+// fixes compiler, solver, and options for its lifetime. Keys use exact tokens.
+type Cache = BTreeMap<String,Vec<String>>;
+
+fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()> {
     let src = fs::read_to_string(&args[2])?;
-    let mut parser=Parser{proof:Proof::default(),src:&src,offset:0,token:"",names:HashSet::new(),
+    let mut parser=Parser{tokens:Vec::new(),proof:Proof::default(),src:&src,offset:0,token:"",names:HashSet::new(),
                           functions:BTreeMap::new(),calls:BTreeSet::new()};
     parser.advance();
     let mut order=vec![];
@@ -355,15 +363,38 @@ fn main() -> std::io::Result<()> {
         return Ok(());
     }
     if args[1]=="emit-rust" { print!("{rust}"); return Ok(()); }
+    let mut changed=BTreeSet::new();
+    let mut verified=Vec::new();
+    let mut reused=Vec::new();
+    // Definition order is topological. A changed dependency invalidates all
+    // its callers, including references in contracts and concurrent groups.
     for n in &order {
-        if n!="main" {funcs[n].proof.verify(&src,true);}
+        let f=&funcs[n];
+        if cache.get(n)==Some(&f.tokens) && f.calls.is_disjoint(&changed) {
+            reused.push(quote(n));
+        } else {
+            f.proof.verify(&src,n!="main");
+            changed.insert(n.clone());
+            verified.push(quote(n));
+        }
     }
-    let proof=&main.proof;
-    let inputs=proof.check(&src);
-    if args[1]=="check" {
+    let inputs=main.proof.input_count();
+    let removed=cache.keys().filter(|n|!funcs.contains_key(*n)).map(|n|quote(n)).collect::<Vec<_>>();
+    let report = format!(r#"{{"status":"proved","symbolic_inputs":{inputs},"verified":[{}],"reused":[{}],"removed":[{}]}}"#,
+                          verified.join(","),reused.join(","),removed.join(","));
+    if args[1]=="build" {
+        compile(args,&src,&rust)?;
+    }
+    if session {
+        *cache=funcs.into_iter().map(|(n,f)|(n,f.tokens)).collect();
+        println!("{report}");
+    } else if args[1]=="check" {
         println!(r#"{{"status":"proved","symbolic_inputs":{inputs}}}"#);
-        return Ok(());
     }
+    Ok(())
+}
+
+fn compile(args:&[String],src:&str,rust:&str) -> std::io::Result<()> {
     if fs::canonicalize(&args[4]).is_ok_and(|p| Some(p)==fs::canonicalize(&args[2]).ok()) {
         fail(&src,0,"E009","Output would overwrite source");
     }
@@ -371,6 +402,57 @@ fn main() -> std::io::Result<()> {
         .stdin(Stdio::piped()).spawn()?;
     let sent = child.stdin.take().unwrap().write_all(rust.as_bytes());
     let result = child.wait()?;
-    if !result.success() { process::exit(result.code().unwrap_or(1)); }
+    if !result.success() { fail(src,0,"E025","Backend compilation failed"); }
     sent
+}
+
+fn dispatch(args:&[String],cache:&mut Cache,session:bool) -> Result<(),String> {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||request(args,cache,session)));
+    match result {
+        Ok(Ok(()))=>Ok(()),
+        Ok(Err(e))=>Err(format!(r#"{{"code":"E009","message":{}}}"#,quote(&e.to_string()))),
+        Err(payload)=>match payload.downcast::<Diagnostic>() {
+            Ok(d)=>Err(d.0),
+            Err(other)=>std::panic::resume_unwind(other),
+        }
+    }
+}
+
+fn main() -> std::io::Result<()> {
+    let args:Vec<_>=env::args().collect();
+    let mut cache=Cache::new();
+    if args.len()==3 && args[1]=="session" {
+        for line in std::io::stdin().lock().lines() {
+            let command=line?;
+            let mut job=args.clone();
+            match command.as_str() {
+                "quit"=>break,
+                "check"=>job[1]="check".into(),
+                "clean"=>{cache.clear(); job[1]="check".into();}
+                x if x.starts_with("build ") && x.len()>6=>{
+                    job[1]="build".into();
+                    job.extend(["-o".into(),x[6..].into()]);
+                }
+                _=>{
+                    println!(r#"{{"status":"error","code":"E026","message":"Expected check, clean, build PATH or quit"}}"#);
+                    std::io::stdout().flush()?;
+                    continue;
+                }
+            }
+            if let Err(error)=dispatch(&job,&mut cache,true) {
+                println!(r#"{{"status":"error","diagnostic":{error}}}"#);
+            }
+            std::io::stdout().flush()?;
+        }
+    } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check")) ||
+              (args.len()==5 && args[1]=="build" && args[3]=="-o") {
+        if let Err(error)=dispatch(&args,&mut cache,false) {
+            eprintln!("{error}");
+            process::exit(1);
+        }
+    } else {
+        eprintln!("Usage: aplc check|session|context|emit-rust FILE | aplc build FILE -o OUTPUT");
+        process::exit(2);
+    }
+    Ok(())
 }

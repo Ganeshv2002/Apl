@@ -10,7 +10,8 @@ class Discovery(unittest.TestCase):
                           ('parallel batches','benchmark.batch'),('rename','agent.rename'),
                           ('native concurrency','runtime.concurrency'),
                           ('compile time verification','compiler.verification'),
-                          ('locate business rule','agent.context')]:
+                          ('locate business rule','agent.context'),
+                          ('incremental proof cache','compiler.incremental')]:
             card=locate('.',query)['items'][0]
             self.assertEqual(card['id'],key)
             self.assertFalse(card['unresolved'])

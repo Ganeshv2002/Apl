@@ -56,7 +56,7 @@ The Python front end parses APL and checks binding names. The interpreter evalua
 
 ## Roadmap
 
-See the [80-item research checklist](docs/checklist.md). The next milestone is typed functions with parameters, calls and source diagnostics. The current compiler supports scoped integer tasks and integer proofs. Ownership checking, async I/O and cancellation remain future work. The [current benchmarks](benchmarks/README.md) cover a small payroll calculation.
+See the [80-item research checklist](docs/checklist.md). Typed helper functions and [incremental verification](#incremental-verification) are available. The current compiler supports scoped integer tasks and integer proofs. Ownership checking, async I/O and cancellation remain future work. The [current benchmarks](benchmarks/README.md) cover a small payroll calculation.
 
 ## Agent workflow
 
@@ -90,7 +90,7 @@ Use `build/aplc emit-rust examples/payroll.apl` to inspect the generated code. T
 
 ## Native context and project lookup
 
-An optional `context` before main declares four nonempty single-line strings. The compiler supplies the fifth part, the actual code including its contracts. See [payroll.apl](examples/payroll.apl). No quotes inside a string or escape expansion. Metadata never executes and is untrusted. A declared policy is not evidence that the implementation enforces it.
+An optional `context` before each function declares four nonempty single-line strings. The compiler supplies the fifth part, the actual code including its contracts. See [payroll.apl](examples/payroll.apl). No quotes inside a string or escape expansion. Metadata never executes and is untrusted. A declared policy is not evidence that the implementation enforces it.
 
 ```sh
 build/aplc context examples/payroll.apl
@@ -98,7 +98,7 @@ python3 apl.py context "worker contribution" --limit 2
 python3 apl.py context "compiler bounds"
 ```
 
-The native command validates one file and returns metadata, starting line and complete main source. The Python CLI searches a project using lexical ranking, inline fields and optional [cross-file links](apl.context.json). It resolves anchors against live lines, marks absent or ambiguous matches as unresolved and provides a revision digest and pagination. Use --root, --offset and --bytes to control retrieval. Project lookup scans the tree on demand. Use a trusted project root. Cross-file links are curated, not an inferred call graph. See the [agent lookup pilot](benchmarks/discovery.md).
+The native command validates one file and returns metadata, starting line and per-function source. The Python CLI searches a project using lexical ranking, inline fields and optional [cross-file links](apl.context.json). It resolves anchors against live lines, marks absent or ambiguous matches as unresolved and provides a revision digest and pagination. Use --root, --offset and --bytes to control retrieval. Project lookup scans the tree on demand. Use a trusted project root. Cross-file links are curated, not an inferred call graph. See the [agent lookup pilot](benchmarks/discovery.md).
 
 ## Compile-time contracts
 
@@ -142,3 +142,32 @@ The reference interpreter evaluates independent expressions serially. Z3 verifie
 [functions.apl](examples/functions.apl) defines two independent calculations and a cap. Declare each helper before its callers and finish with a parameterless main. Parameters and return values are Int. Recursion and forward references are rejected. Only main can introduce symbolic input defaults. The verifier checks every helper, including unused ones, for all admissible parameter values. Each caller must establish the callee's preconditions. A binding runs before its own function's requires clauses, so put calls that rely on those clauses in the return expression.
 
 Native context reports one entry per function and its direct calls. The Python interpreter supports calls and independent clean verification. The rename preview is limited to single-function files.
+
+## Incremental verification
+
+Start a compiler session once per source file. Keep it open while editing.
+
+```sh
+mkdir -p build
+rustc --edition=2021 -O compiler/aplc.rs -o build/aplc
+build/aplc session examples/functions.apl
+```
+
+Send one command per line on stdin. Read one JSON reply on stdout before sending the next command. The compiler rereads the file for each request.
+
+| Command | Behaviour |
+|---|---|
+| `check` | Verify only new or edited functions and their direct and indirect callers. |
+| `clean` | Discard the session cache and recheck the whole file. |
+| `build build/demo` | Incrementally verify, then invoke rustc on the complete generated source. |
+| `quit` | End the session without a reply. |
+
+Try `check`, then change the savings divisor from 20 to 25, save, and send `check` again.
+
+```json
+{"status":"proved","symbolic_inputs":1,"verified":["savings","capped","main"],"reused":["premium"],"removed":[]}
+```
+
+Keys contain the exact token sequence of each declaration, including signatures, defaults, contracts and expressions. Comments, whitespace and non-executable context are excluded. Every request parses the file and resolves calls in bodies, contracts and concurrent groups. The compiler checks dependencies first. A change propagates to all callers even if the helper's contract stayed the same. Unused declarations are verified too. Removing a referenced function is an error. Proof expansion is limited to 100,000 nodes per call expansion.
+
+The cache holds only the last successful revision in memory. Session errors include a diagnostic and leave earlier successful proofs intact unless you used clean. Inspect status before using a previously built executable. Restarting the process, one-shot commands and the Python verifier all start clean. The cache does not cover multiple files or incremental Rust code generation. See the [edit benchmark](benchmarks/incremental.md).

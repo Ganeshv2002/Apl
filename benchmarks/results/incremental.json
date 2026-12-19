@@ -1,0 +1,313 @@
+{
+  "summary": {
+    "leaf": {
+      "clean_ms": 25.810309500000002,
+      "incremental_ms": 7.487057
+    },
+    "main": {
+      "clean_ms": 25.8329235,
+      "incremental_ms": 3.5308305
+    },
+    "unchanged": {
+      "clean_ms": 26.977269,
+      "incremental_ms": 0.337913
+    }
+  },
+  "checks": {
+    "edits": 100,
+    "rejections": 42,
+    "disagreements": 0,
+    "seed": 3701
+  },
+  "samples": [
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.821039,
+      "clean_ms": 28.254924,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.277818,
+      "clean_ms": 25.617905,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.524974,
+      "clean_ms": 23.561893,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 9.353168,
+      "clean_ms": 25.123632,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.428074,
+      "clean_ms": 27.631693,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 26.227145,
+      "clean_ms": 26.057546,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.002447,
+      "clean_ms": 25.851787,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.301964,
+      "clean_ms": 26.322845,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.680103,
+      "clean_ms": 30.997448,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.720677,
+      "clean_ms": 37.913029,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.337648,
+      "clean_ms": 35.545611,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.98059,
+      "clean_ms": 25.357072,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.382269,
+      "clean_ms": 32.693777,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.363857,
+      "clean_ms": 24.046362,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.446892,
+      "clean_ms": 25.608301,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 8.491898,
+      "clean_ms": 24.810472,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.342314,
+      "clean_ms": 25.511765,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.536687,
+      "clean_ms": 24.673645,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.48907,
+      "clean_ms": 24.879364,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.30579,
+      "clean_ms": 31.094589,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.298064,
+      "clean_ms": 32.990059,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.485044,
+      "clean_ms": 28.019816,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.380062,
+      "clean_ms": 27.861558,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.520883,
+      "clean_ms": 26.797979,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 6.911281,
+      "clean_ms": 25.768832,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.284157,
+      "clean_ms": 35.273281,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.326301,
+      "clean_ms": 26.578029,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.657693,
+      "clean_ms": 25.972783,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.364819,
+      "clean_ms": 23.068222,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.276336,
+      "clean_ms": 22.760118,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.407046,
+      "clean_ms": 23.850423,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.298308,
+      "clean_ms": 21.923155,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 3.607704,
+      "clean_ms": 22.142801,
+      "verified": [
+        "main"
+      ]
+    },
+    {
+      "edit": "leaf",
+      "incremental_ms": 7.367986,
+      "clean_ms": 22.613208,
+      "verified": [
+        "savings",
+        "capped",
+        "main"
+      ]
+    },
+    {
+      "edit": "unchanged",
+      "incremental_ms": 0.338178,
+      "clean_ms": 36.980579,
+      "verified": []
+    },
+    {
+      "edit": "main",
+      "incremental_ms": 5.811647,
+      "clean_ms": 27.552714,
+      "verified": [
+        "main"
+      ]
+    }
+  ],
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+}

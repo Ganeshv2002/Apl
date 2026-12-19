@@ -103,13 +103,11 @@ impl Proof {
         }
         map[helper.result]
     }
-    pub fn check(&self,src:&str) -> usize {
-        let inputs=self.nodes.iter().filter(|(_,op)|matches!(op,Op::Input(..))).count();
-        self.verify(src,false);
-        inputs
+    pub fn input_count(&self) -> usize {
+        self.nodes.iter().filter(|(_,op)|matches!(op,Op::Input(..))).count()
     }
     pub fn verify(&self,src:&str,helper:bool) {
-        let inputs=self.nodes.iter().filter(|(_,op)|matches!(op,Op::Input(..))).count();
+        let inputs=self.input_count();
         if helper && inputs>0 {
             self.symbolic(src,true);
             return;
@@ -196,8 +194,7 @@ impl Proof {
                         let line=src[..*pos].matches('\n').count()+1;
                         let col=src[..*pos].rsplit('\n').next().unwrap().chars().count()+1;
                         let msg=if code=="E017" {"Possible overflow or division by zero"} else if code=="E011" {"Call violates precondition"} else {"Postcondition violated"};
-                        eprintln!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{msg}","counterexample":{{{}}}}}"#,pairs.join(","));
-                        std::process::exit(1)
+                        super::reject(format!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{msg}","counterexample":{{{}}}}}"#,pairs.join(",")))
                     }
                     _=>fail(src,*pos,"E018","Proof inconclusive"),
                 }

@@ -173,3 +173,67 @@ class Compiler(unittest.TestCase):
                 self.source.write_text(broken)
                 err=sp.run([self.compiler,'check',self.source],capture_output=True)
                 self.assertEqual(json.loads(err.stderr)['code'],code)
+
+    def test_incremental_edits(self):
+        original=Path('examples/functions.apl').read_text()
+        with sp.Popen([self.compiler,'session',self.source],stdin=sp.PIPE,stdout=sp.PIPE,text=True) as proc:
+            def edit(src,command='check'):
+                self.source.write_text(src)
+                print(command,file=proc.stdin,flush=True)
+                return json.loads(proc.stdout.readline())
+
+            try:
+                all_names=['savings','capped','premium','main']
+                self.assertEqual(edit(original)['verified'],all_names)
+                self.assertEqual(edit('// moved\n'+original)['reused'],all_names)
+                change=original.replace('pay / 20','pay / 50')
+                report=edit(change)
+                self.assertEqual(report['verified'],['savings','capped','main'])
+                self.assertEqual(report['reused'],['premium'])
+                self.assertEqual(edit(change,'build '+str(self.binary))['verified'],[])
+                self.assertEqual(sp.check_output([self.binary]),b'300\n')
+                previous=self.binary.read_bytes()
+                for broken,code in [(change.replace('pay / 50','pay + 1'),'E017'),
+                                    (change.replace('pay >= 0','pay > 0',1),'E011'),
+                                    (change.replace('savings(pay)','gone(pay)'),'E021'),
+                                    (change[:-4],'E001')]:
+                    bad=edit(broken,'build '+str(self.binary))
+                    self.assertEqual(bad['diagnostic']['code'],code)
+                    self.assertEqual(previous,self.binary.read_bytes())
+                    self.assertEqual(edit(change)['reused'],all_names)
+                rewired=change.replace('savings(pay)','min(pay, 500)')
+                self.assertEqual(edit(rewired)['verified'],['capped','main'])
+                # Removing an unused dependency must evict its proof.
+                removed=rewired[rewired.index('fn capped'):]
+                # Topological declaration order still applies. Move premium first.
+                before=removed.index('fn premium')
+                after=removed.index('fn main')
+                removed=removed[before:after]+removed[:before]+removed[after:]
+                report=edit(removed)
+                self.assertEqual(report['removed'],['savings'])
+                self.assertEqual(edit(removed,'clean')['verified'],['premium','capped','main'])
+            finally:
+                print('quit',file=proc.stdin,flush=True)
+
+    def test_incremental_contract_edges(self):
+        src='''fn threshold() -> Int { return 1 }
+fn test(x: Int) -> Int { requires x >= threshold() return x }
+fn amount() -> Int { return 1 }
+fn main() -> Int {
+    concurrent { let x = amount() let y = 2 }
+    ensures result >= threshold()
+    return test(x) + y
+}'''
+        with sp.Popen([self.compiler,'session',self.source],stdin=sp.PIPE,stdout=sp.PIPE,text=True) as proc:
+            def check(s):
+                self.source.write_text(s)
+                print('check',file=proc.stdin,flush=True)
+                return json.loads(proc.stdout.readline())
+            try:
+                self.assertEqual(check(src)['status'],'proved')
+                lower=src.replace('return 1','return 0',1)
+                self.assertEqual(check(lower)['verified'],['threshold','test','main'])
+                self.assertEqual(check(lower.replace('return 1','return 2'))['verified'],['amount','main'])
+                self.assertEqual(check(src.replace('return 1','return 2',1))['diagnostic']['code'],'E011')
+            finally:
+                print('quit',file=proc.stdin,flush=True)
