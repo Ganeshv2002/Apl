@@ -8,7 +8,9 @@ import time
 
 out = Path('build/compare')
 out.mkdir(parents=True, exist_ok=True)
-emit = [sys.executable,'apl.py','emit-rust','examples/payroll.apl']
+compiler=out/'aplc'
+sp.run(['rustc','--edition=2021','-O','compiler/aplc.rs','-o',compiler],check=True)
+emit = [compiler,'emit-rust','examples/payroll.apl']
 arms = ['apl','rust']
 sources = dict(apl=sp.check_output(emit,text=True),rust=Path('benchmarks/reference.rs').read_text())
 host = Path('benchmarks/host.rs').read_text()
@@ -39,8 +41,10 @@ for metric,n in [('build_ms',16),('launch_ms',200),('host',24)]:
         for arm in arms[::1 if i%2==0 else -1]:
             start=time.perf_counter_ns()
             if metric=='build_ms':
-                src=sp.check_output(emit,text=True) if arm=='apl' else Path('benchmarks/reference.rs').read_text()
-                compile_rust(src,out/arm)
+                if arm=='apl':
+                    sp.run([compiler,'build','examples/payroll.apl','-o',out/arm],check=True)
+                else:
+                    sp.run(['rustc','--edition=2021','-O','benchmarks/reference.rs','-o',out/arm],check=True)
             elif metric=='launch_ms':
                 assert sp.check_output([out/arm])==b'400\n'
             else:

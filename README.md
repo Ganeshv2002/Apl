@@ -50,3 +50,16 @@ python3 apl.py rename examples/payroll.apl --from cap --to limit
 Inspect returns a JSON tree with a source digest. Rename prints a reparsed preview and leaves the input unchanged. Only one flat binding scope is supported. The names `requires`, `ensures` and `result` are now reserved.
 
 Execution order is bindings, then all `requires` checks (E011), then the return expression, then all `ensures` checks (E012) with `result` bound. Each clause compares two integers with one of `== != < <= > >=`. The first failed clause stops execution. Put arithmetic that depends on preconditions in the return expression. The check command validates grammar and names only. A passing run establishes the checked properties for that input alone.
+
+## APL 0.3 native compiler
+
+Build the compiler once with a recent stable Rust toolchain. No Python process is needed for subsequent native builds.
+
+```sh
+mkdir -p build
+rustc --edition=2021 -O compiler/aplc.rs -o build/aplc
+build/aplc build examples/payroll.apl -o build/payroll
+./build/payroll
+```
+
+Use `build/aplc emit-rust examples/payroll.apl` to inspect the generated code. The compiler still needs rustc on PATH. The Python tool remains the interpreter and agent interface. Both emitters fold adjacent inclusive lower and upper literal checks of the same immutable binding into a range test. Other checks keep their evaluation order. See [benchmark results](benchmarks/README.md).
