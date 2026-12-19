@@ -7,9 +7,9 @@ context {
 
 // intent Calculate a contribution in cents, rounding down and respecting the cap.
 fn main() -> Int {
-    let pay = 10005
-    let rate = 500
-    let cap = 400
+    input pay = 10005
+    input rate = 500
+    input cap = 400
 
     requires pay >= 0
     requires rate >= 0

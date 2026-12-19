@@ -1,4 +1,6 @@
 // Native build path for APL's integer grammar. apl.py is the reference interpreter.
+mod proof;
+use proof::{Proof,Expr};
 use std::{collections::HashSet, env, fs, io::Write, process::{self, Command, Stdio}};
 
 fn fail(src: &str, offset: usize, code: &str, message: &str) -> ! {
@@ -15,6 +17,7 @@ fn identifier(s: &str) -> bool {
 
 struct Parser<'a> {
     src: &'a str,
+    proof: Proof,
     offset: usize,
     token: &'a str,
     names: HashSet<&'a str>,
@@ -53,7 +56,7 @@ impl<'a> Parser<'a> {
         self.advance();
     }
 
-    fn expr(&mut self, min: u8, depth: usize) -> String {
+    fn expr(&mut self, min: u8, depth: usize) -> Expr {
         if depth > 256 { fail(self.src,self.offset,"E009","Expression too deep"); }
         let pos = self.offset;
         let word = self.advance();
@@ -69,13 +72,13 @@ impl<'a> Parser<'a> {
                 self.take(",");
                 let y = self.expr(1,depth+1);
                 self.take(")");
-                format!("std::cmp::min({x}, {y})")
+                Expr{code:format!("std::cmp::min({}, {})",x.code,y.code),id:self.proof.math(pos,"min",x.id,y.id)}
             }
-            s if self.names.contains(s) => format!("v_{s}"),
+            s if self.names.contains(s) => Expr{code:format!("v_{s}"),id:self.proof.names[s]},
             s if identifier(s) => fail(self.src,pos,"E005","Unknown binding"),
             s if s.starts_with(|c: char| c.is_ascii_digit()) => {
                 match s.parse::<i64>() {
-                    Ok(n) if s.len() <= 19 => format!("{n}i64"),
+                    Ok(n) if s.len() <= 19 => Expr{code:format!("{n}i64"),id:self.proof.number(pos,n)},
                     _ => fail(self.src,pos,"E004","Integer literal out of range"),
                 }
             }
@@ -87,9 +90,11 @@ impl<'a> Parser<'a> {
                 _ => break,
             };
             if prec < min { break; }
-            self.advance();
+            let op_pos=self.offset;
+            let symbol=self.advance();
             let rhs = self.expr(prec+1,depth+1);
-            left = format!("({left}).checked_{method}({rhs}).expect(\"arithmetic error\")");
+            left = Expr{code:format!("({}).checked_{method}({}).expect(\"arithmetic error\")",left.code,rhs.code),
+                        id:self.proof.math(op_pos,symbol,left.id,rhs.id)};
         }
         left
     }
@@ -102,9 +107,11 @@ impl<'a> Parser<'a> {
             if !matches!(self.token, "<"|">"|"<="|">="|"=="|"!=") {
                 fail(self.src,self.offset,"E010","Expected a comparison");
             }
+            let pos=self.offset;
             let op = self.advance();
             let right = self.expr(1,0);
-            clauses.push((left,op,right));
+            self.proof.guard(pos,op,left.id,right.id,keyword=="ensures");
+            clauses.push((left.code,op,right.code));
         }
         let mut conditions = Vec::new();
         let mut i=0;
@@ -127,7 +134,7 @@ impl<'a> Parser<'a> {
         format!("    if {} {{ eprintln!(\"{code}\"); std::process::exit(1); }}\n",conditions.join(" || "))
     }
 
-    fn emit(mut self) -> (String,String,usize) {
+    fn emit(mut self) -> (String,String,usize,Proof) {
         self.advance();
         let keys = ["functionality","architecture","intent","business"];
         let mut meta = std::collections::BTreeMap::new();
@@ -155,14 +162,14 @@ impl<'a> Parser<'a> {
 
         for token in ["fn","main","(",")","->","Int","{"] { self.take(token); }
         let mut out = String::from("fn main() {\n");
-        while matches!(self.token,"let"|"concurrent") {
+        while matches!(self.token,"let"|"input"|"concurrent") {
             let concurrent = self.token=="concurrent";
             if concurrent { self.advance(); self.take("{"); }
             let mut pending = Vec::new();
-            while self.token=="let" {
-                self.advance();
+            while self.token=="let" || (!concurrent && self.token=="input") {
+                let input=self.advance()=="input";
                 let name = self.token;
-                if !identifier(name) || matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent") {
+                if !identifier(name) || matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input") {
                     fail(self.src,self.offset,"E002","Invalid binding");
                 }
                 if self.names.contains(name) || pending.iter().any(|(n,_)| *n==name) {
@@ -170,7 +177,15 @@ impl<'a> Parser<'a> {
                 }
                 self.advance();
                 self.take("=");
-                pending.push((name,self.expr(1,0)));
+                let pos=self.offset;
+                let expr=self.expr(1,0);
+                let id=if input {
+                    let n=expr.code.strip_suffix("i64").and_then(|x|x.parse::<i64>().ok())
+                        .unwrap_or_else(||fail(self.src,pos,"E019","Input requires a literal default"));
+                    self.proof.input(pos,name,n)
+                } else {expr.id};
+                self.proof.names.insert(name.into(),id);
+                pending.push((name,expr.code));
                 if !concurrent { break; }
             }
             if concurrent {
@@ -195,16 +210,20 @@ impl<'a> Parser<'a> {
             self.names.extend(pending.into_iter().map(|(n,_)|n));
         }
         out.push_str(&self.checks("requires","E011"));
+        self.proof.begin_post();
         self.names.insert("result");
         let post = self.checks("ensures","E012");
         self.names.remove("result");
+        self.proof.end_post();
         self.take("return");
-        let value = self.expr(1,0);
+        let expr = self.expr(1,0);
+        self.proof.result=expr.id;
+        let value=expr.code;
         self.take("}");
         self.take("");
         out.push_str(&format!("    let v_result = {value};\n{post}"));
         out.push_str("    println!(\"{}\", v_result);\n}\n");
-        (out,fields,first)
+        (out,fields,first,self.proof)
     }
 }
 
@@ -227,19 +246,24 @@ fn literal(s: &str) -> bool {
 
 fn main() -> std::io::Result<()> {
     let args: Vec<_> = env::args().collect();
-    if !((args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context")) ||
+    if !((args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check")) ||
         (args.len()==5 && args[1]=="build" && args[3]=="-o")) {
-        eprintln!("Usage: aplc context FILE | aplc emit-rust FILE | aplc build FILE -o OUTPUT");
+        eprintln!("Usage: aplc check FILE | aplc context FILE | aplc emit-rust FILE | aplc build FILE -o OUTPUT");
         process::exit(2);
     }
     let src = fs::read_to_string(&args[2])?;
-    let (rust,fields,first) = Parser{src:&src,offset:0,token:"",names:HashSet::new()}.emit();
+    let (rust,fields,first,proof) = Parser{proof:Proof::default(),src:&src,offset:0,token:"",names:HashSet::new()}.emit();
     if args[1]=="context" {
         let line=src[..first].matches('\n').count()+1;
         println!(r#"{{"schema":1,"symbol":"main","context":{{{fields}}},"line":{line},"code":{}}}"#,quote(&src[first..]));
         return Ok(());
     }
     if args[1]=="emit-rust" { print!("{rust}"); return Ok(()); }
+    let inputs=proof.check(&src);
+    if args[1]=="check" {
+        println!(r#"{{"status":"proved","symbolic_inputs":{inputs}}}"#);
+        return Ok(());
+    }
     if fs::canonicalize(&args[4]).is_ok_and(|p| Some(p)==fs::canonicalize(&args[2]).ok()) {
         fail(&src,0,"E009","Output would overwrite source");
     }

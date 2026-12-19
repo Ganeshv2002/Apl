@@ -20,7 +20,7 @@ class Token(NamedTuple):
     column: int
 
 
-RESERVED = {'fn', 'main', 'Int', 'let', 'return', 'min', 'requires', 'ensures', 'result', 'concurrent'}
+RESERVED = {'fn', 'main', 'Int', 'let', 'return', 'min', 'requires', 'ensures', 'result', 'concurrent', 'input'}
 COMPARE = {'<': operator.lt, '<=': operator.le, '>': operator.gt,
            '>=': operator.ge, '==': operator.eq, '!=': operator.ne}
 
@@ -32,6 +32,7 @@ class Program(NamedTuple):
     value: tuple
     context: dict
     groups: dict
+    inputs: list
 
 
 class Error(Exception):
@@ -88,21 +89,28 @@ class Parser:
             self.take(word)
         statements = []
         groups = {}
-        while self.current.text in ('let','concurrent'):
+        inputs = []
+        while self.current.text in ('let','concurrent','input'):
             concurrent = self.current.text == 'concurrent'
             if concurrent:
                 self.take()
                 self.take('{')
             pending = {}
-            while self.current.text == 'let':
-                self.take()
+            while self.current.text == 'let' or (not concurrent and self.current.text == 'input'):
+                symbolic = self.take().text == 'input'
                 name = self.take()
                 if not NAME.fullmatch(name.text) or name.text in RESERVED:
                     raise Error(name, 'E002', 'Expected a non-reserved identifier')
                 if name.text in self.names or name.text in pending:
                     raise Error(name, 'E003', f'Duplicate binding {name.text}')
                 self.take('=')
-                pending[name.text] = self.expr()
+                pos = self.current
+                expr = self.expr()
+                if symbolic:
+                    if len(expr)!=1 or not expr[0].text.isdigit():
+                        raise Error(pos,'E019','Input requires a literal default')
+                    inputs.append(name.text)
+                pending[name.text] = expr
                 if not concurrent:
                     break
             if concurrent:
@@ -120,7 +128,7 @@ class Parser:
         value = self.expr()
         self.take('}')
         self.take('')
-        return Program(statements, pre, post, value, metadata, groups)
+        return Program(statements, pre, post, value, metadata, groups, inputs)
 
     def contracts(self, keyword):
         clauses = []
@@ -259,7 +267,7 @@ def inspect_program(program, source):
         if len(node) == 1:
             return int(word) if word.isdigit() else word
         return [word, tree(node[1]), tree(node[2])]
-    return dict(schema=1, context=program.context, groups=program.groups, revision=hashlib.sha256(source.encode()).hexdigest(),
+    return dict(schema=1, context=program.context, groups=program.groups, inputs=program.inputs, revision=hashlib.sha256(source.encode()).hexdigest(),
                 intent=[line.strip()[len('// intent '):].strip() for line in source.split('\n')
                         if line.strip().startswith('// intent ')],
                 bindings=[[name, tree(node)] for name, node in program.bindings],
@@ -307,11 +315,12 @@ def main():
     try:
         source = args.file.read_bytes().decode('utf-8')
         program = Parser(source).program()
-        if args.action == 'verify':
+        if args.action in ('verify','check'):
             from apl_verify import verify
             try:
-                report = verify(program,args.inputs)
-                if args.output and report['status']=='proved':
+                inputs = program.inputs + [x for x in args.inputs if x not in program.inputs]
+                report = verify(program,inputs)
+                if report['status']=='proved':
                     run(program)  # The concrete build must also satisfy its assumptions.
             except (ValueError, OSError, AttributeError) as exc:
                 report = dict(status='unknown',reason=str(exc))
@@ -332,8 +341,6 @@ def main():
             print(json.dumps(inspect_program(program, source), sort_keys=True, separators=(',', ':')))
         elif args.action == 'rename':
             sys.stdout.write(rename(source, program, args.old, args.new))
-        else:
-            print('{"ok":true}')
     except (Error, OSError, UnicodeError, RecursionError) as exc:
         info = exc.info if isinstance(exc, Error) else dict(code='E009', message=str(exc))
         print(json.dumps(dict(file=str(args.file), **info)), file=sys.stderr)

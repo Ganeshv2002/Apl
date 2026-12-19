@@ -58,7 +58,12 @@ class Compiler(unittest.TestCase):
     def compare(self, body):
         code = "fn main() -> Int { "+body+" }"
         self.source.write_text(code)
-        sp.run([self.compiler, "build", self.source, "-o", self.binary], check=True)
+        # Exercise runtime defenses through explicit source export, even for
+        # invalid programs rejected by the ordinary build gate.
+        generated = self.emit(code)
+        self.assertEqual(generated.returncode,0)
+        sp.run(["rustc","--edition=2021","-O","-","-o",self.binary],
+               input=generated.stdout,text=True,check=True)
         actual = sp.run([self.binary], capture_output=True, text=True)
         try:
             expected = run(Parser(code).program())
@@ -106,3 +111,42 @@ class Compiler(unittest.TestCase):
             '.expect("arithmetic error"));','.expect("arithmetic error") });')
         sp.run(['rustc','--edition=2021','-O','-','-o',self.binary],input=probe,text=True,check=True)
         self.assertEqual(sp.check_output([self.binary],timeout=5),b'600\n')
+
+    def test_native_gate_before_backend(self):
+        import os
+        # Neither a backend nor a program runner is available via PATH.
+        minimal = dict(os.environ, PATH='')
+        for body,code in [
+            ('return 1 / 0','E007'),
+            ('return 9223372036854775807 + 1','E008'),
+            ('requires 1 == 0 return 1','E011'),
+            ('ensures result == 0 return 1','E012'),
+            ('input x = 1 requires x >= 0 ensures result >= 0 return x - 1','E012'),
+            ('input x = 1 return x + 1','E017'),
+            ('input x = 1 return 1 / x','E017'),
+            ('input x = 1 + 1 return x','E019'),
+            ('input x = 1 concurrent { let y = 1 / x let z = 2 } return y+z','E017')]:
+            self.source.write_text('fn main() -> Int {\n'+body+'\n}')
+            out=self.source.with_suffix('.blocked')
+            proc=sp.run([self.compiler,'build',self.source,'-o',out],env=minimal,capture_output=True)
+            self.assertNotEqual(proc.returncode,0)
+            error=json.loads(proc.stderr)
+            self.assertEqual((error['code'],error['line']),(code,2))
+            self.assertFalse(out.exists())
+        for body in ['input x = 1 requires x != 0 return x / x',
+                     'input x = 1 requires x != 0 requires 1 / x <= 1 return x',
+                     'input x = 1 requires x >= 0 requires x <= 10 ensures result <= 20 return x*2']:
+            self.source.write_text('fn main() -> Int { '+body+' }')
+            info=json.loads(sp.check_output([self.compiler,'check',self.source],env=minimal))
+            self.assertEqual(info,dict(status='proved',symbolic_inputs=1))
+
+    def test_symbolic_payroll(self):
+        s=Path('examples/payroll.apl').read_text().replace('    let ','    input ')
+        self.source.write_text(s)
+        bad=sp.run([self.compiler,'check',self.source],capture_output=True)
+        err=json.loads(bad.stderr)
+        self.assertEqual(err['code'],'E017')
+        case=err['counterexample']
+        self.assertGreater(case['pay']*case['rate'],2**63-1)
+        sp.run([self.compiler,'build','examples/safe_payroll.apl','-o',self.binary],check=True)
+        self.assertEqual(sp.check_output([self.binary]),b'400\n')

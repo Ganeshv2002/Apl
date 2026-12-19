@@ -27,7 +27,7 @@ This project is independent of the established APL array language.
 
 ## Try the prototype
 
-From the project root, use Python 3.10+ with no additional packages.
+Use Python 3.10+ and the system Z3 shared library (libz3-4 on Debian or Ubuntu). The native compiler additionally requires a recent stable rustc and linker. Linux x86-64 is the tested target.
 
 ```sh
 python3 apl.py check examples/hello.apl
@@ -36,14 +36,15 @@ python3 apl.py run examples/payroll.apl
 python3 -m unittest discover -s tests -v
 ```
 
-Expect a JSON success response, then 42 and 400. On Windows use `py -3` in place of `python3`.
+Expect a JSON proof result, then 42 and 400. On Windows use `py -3` in place of `python3`.
 
-### Optional native build on Linux with Rust installed
+### Native build on Linux with Rust and Z3 installed
 
 ```sh
 mkdir -p build
-python3 apl.py emit-rust examples/payroll.apl > build/payroll.rs
-rustc -O build/payroll.rs -o build/payroll
+rustc --edition=2021 -O compiler/aplc.rs -o build/aplc
+build/aplc check examples/payroll.apl
+build/aplc build examples/payroll.apl -o build/payroll
 ./build/payroll
 ```
 
@@ -51,11 +52,11 @@ rustc -O build/payroll.rs -o build/payroll
 
 A single integer-returning main function supports immutable bindings, decimal literals of up to 19 digits, parentheses, binary arithmetic, min and line comments. Multiplication and division bind tighter than addition and subtraction. Division truncates toward zero. Intermediate results use checked signed 64-bit arithmetic. The payroll example is a synthetic arithmetic fixture.
 
-The Python front end parses APL and checks binding names. The interpreter evaluates the program. The experimental compiler emits Rust source. The check command does not execute arithmetic or prove contracts. Front-end errors use JSON on stderr. Generated binaries currently panic on arithmetic errors.
+The Python front end parses APL and checks binding names. The interpreter evaluates the program. The experimental compiler emits Rust source. The check command validates arithmetic and declared contracts before code generation. Front-end errors use JSON on stderr. Generated binaries currently panic on arithmetic errors.
 
 ## Roadmap
 
-See the [80-item research checklist](docs/checklist.md). The next milestone is typed functions with parameters, calls and source diagnostics. Then add scoped tasks, cancellation and bounded parallelism for the payroll preview. Ownership checking and formal proof support are future work. The [current benchmarks](benchmarks/README.md) cover a small payroll calculation.
+See the [80-item research checklist](docs/checklist.md). The next milestone is typed functions with parameters, calls and source diagnostics. The current compiler supports scoped integer tasks and integer proofs. Ownership checking, async I/O and cancellation remain future work. The [current benchmarks](benchmarks/README.md) cover a small payroll calculation.
 
 ## Agent workflow
 
@@ -72,7 +73,7 @@ python3 apl.py rename examples/payroll.apl --from cap --to limit
 
 Inspect returns a JSON tree with a source digest. Rename prints a reparsed preview and leaves the input unchanged. Only one flat binding scope is supported. The names `requires`, `ensures` and `result` are now reserved.
 
-Execution order is bindings, then all `requires` checks (E011), then the return expression, then all `ensures` checks (E012) with `result` bound. Each clause compares two integers with one of `== != < <= > >=`. The first failed clause stops execution. Put arithmetic that depends on preconditions in the return expression. The check command validates grammar and names only. A passing run establishes the checked properties for that input alone.
+Execution order is bindings, then all `requires` checks (E011), then the return expression, then all `ensures` checks (E012) with `result` bound. Each clause compares two integers with one of `== != < <= > >=`. The first failed clause stops execution. Put arithmetic that depends on preconditions in the return expression. Passing runtime checks covers only the executed values.
 
 ## APL 0.3 native compiler
 
@@ -101,7 +102,12 @@ The native command validates one file and returns metadata, starting line and co
 
 ## Compile-time contracts
 
-The optional verifier uses the system Z3 shared library (`libz3-4` on Debian). Run from the project root with rustc on PATH.
+Use `build/aplc check examples/safe_payroll.apl` while editing. It needs no backend invocation and never launches the target. `build/aplc build` enforces the same gate before rustc. The frontend checks fixed values directly. To verify a family of inputs, replace a literal binding such as `let pay = 10005` with `input pay = 10005`. The literal remains the executable default. It is not a command-line input. The compiler checks that default and asks Z3 whether any allowed signed 64-bit value violates arithmetic safety or a postcondition.
+
+An E017 error identifies a possible arithmetic trap with a concrete input assignment. E012 reports a failed postcondition and E018 blocks inconclusive proofs. Arithmetic in bindings runs before requires clauses and cannot rely on them. The solver timeout is three seconds per obligation. This approach checks only stated properties. A wrong implementation that always returns zero can still satisfy a weak upper bound. Keep independent tests. See [timings](benchmarks/gate.md).
+
+
+The compiler uses the system Z3 shared library (`libz3-4` on Debian). Run from the project root with rustc on PATH.
 
 ```sh
 mkdir -p build
@@ -109,9 +115,9 @@ python3 apl.py verify examples/safe_payroll.apl --inputs pay rate cap --output b
 python3 apl.py verify examples/payroll.apl --inputs pay rate cap
 ```
 
-The first command verifies the straight-line integer program before compiling the concrete fixture. The second intentionally produces a counterexample. The original benchmark can overflow before division. The safe version splits pay into quotient and remainder before multiplying. Symbolic inputs are distinct literal bindings generalized over signed 64-bit integers. Omitting --inputs checks only the fixed example. The verifier checks arithmetic traps in evaluation order, satisfiable preconditions and declared postconditions. Counterexamples, inconsistent assumptions, unsupported inputs, missing solvers and unknown results fail the gate. A failed build does not replace an older executable. Check exit status before running.
+The first command verifies the straight-line integer program before compiling the concrete fixture. The second intentionally produces a counterexample. The original benchmark can overflow before division. The safe version splits pay into quotient and remainder before multiplying. Symbolic inputs are distinct literal bindings generalized over signed 64-bit integers. The Python verifier also generalizes any explicitly requested --inputs. Without input declarations or --inputs, only concrete values are checked. The verifier checks arithmetic traps in evaluation order, satisfiable preconditions and declared postconditions. Counterexamples, inconsistent assumptions, unsupported inputs, missing solvers and unknown results fail the gate. A failed build does not replace an older executable. Check exit status before running.
 
-The verifier proves bounds and arithmetic safety for the safe example. A separate test compares it to an independent big-integer formula. The compiler, runtime and completeness of the business specification are outside the proof. Ordinary aplc builds still use runtime checks only.
+The verifier proves bounds and arithmetic safety for the safe example. A separate test compares it to an independent big-integer formula. The compiler, runtime and completeness of the business specification are outside the proof. Both native check and build verify by default. Runtime guards remain in generated binaries. Explicit emit-rust is a low-level inspection path without the proof gate.
 
 ## Native scoped concurrency
 

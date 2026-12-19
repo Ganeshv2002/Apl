@@ -102,7 +102,7 @@
   },
   "compiler.verification": {
     "functionality": "Compile time mathematical verification of integer contracts and overflow using Z3.",
-    "architecture": "Python CLI lowers expressions to SMT, checks feasibility and calls rustc only after successful verification.",
+    "architecture": "Native frontend checks constants and proves declared input arithmetic with Z3 before rustc. Python offers an independent reference verifier.",
     "intent": "Reject vacuous proofs, arithmetic traps and timeout results. Return counterexamples for violated obligations.",
     "business": "For synthetic payroll, prove deductions are nonnegative and at most the cap. Compare exact rounding independently.",
     "aliases": [
@@ -129,6 +129,16 @@
       ],
       "tests/test_verify.py": [
         "def test_build_gate("
+      ],
+      "compiler/aplc.rs": [
+        "let inputs=proof.check"
+      ],
+      "compiler/proof.rs": [
+        "fn symbolic(",
+        "Possible overflow or division by zero"
+      ],
+      "tests/test_compiler.py": [
+        "def test_native_gate_before_backend("
       ]
     }
   },
