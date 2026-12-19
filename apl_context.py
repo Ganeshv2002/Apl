@@ -16,6 +16,7 @@ def words(s):
 def locate(root, query, limit=1, offset=0, budget=4096):
     root = Path(root).resolve()
     files = {}
+    invalid = {}
     def read(name):
         path = (root/name).resolve()
         if not path.is_relative_to(root) or not path.is_file():
@@ -38,8 +39,12 @@ def locate(root, query, limit=1, offset=0, budget=4096):
             if tag:
                 meta[tag[1]].append(tag[2])
         if any(line.strip().startswith('context') for line in lines):
-            from apl import Parser
-            fields = Parser(read(name)).program().context
+            from apl import Parser, Error
+            try:
+                fields = Parser(read(name)).program().context
+            except Error as exc:
+                invalid[name] = exc.info
+                fields = {}
             for k,v in fields.items():
                 meta[k] = [v]
         cards[name] = {k:' '.join(v) for k,v in meta.items()}
@@ -51,6 +56,8 @@ def locate(root, query, limit=1, offset=0, budget=4096):
     for key,card in cards.items():
         evidence = []
         missing = []
+        if key in invalid:
+            missing.append(invalid[key])
         if 'source' in card:
             name = card['source']
             for i,line in enumerate(read(name).splitlines(),1):

@@ -7,7 +7,10 @@ from apl_context import locate
 class Discovery(unittest.TestCase):
     def test_links(self):
         for query,key in [('worker deduction','payroll.contribution'),('adjacent bounds','compiler.bounds'),
-                          ('parallel batches','benchmark.batch'),('rename','agent.rename')]:
+                          ('parallel batches','benchmark.batch'),('rename','agent.rename'),
+                          ('native concurrency','runtime.concurrency'),
+                          ('compile time verification','compiler.verification'),
+                          ('locate business rule','agent.context')]:
             card=locate('.',query)['items'][0]
             self.assertEqual(card['id'],key)
             self.assertFalse(card['unresolved'])
@@ -25,6 +28,13 @@ class Discovery(unittest.TestCase):
             self.assertNotEqual(first['revision'],locate(d,'rebate')['revision'])
             (Path(d)/'apl.context.json').write_text('{"test":{"anchors":{"tax.apl":["gone"]}}}')
             self.assertTrue(locate(d,'test')['items'][0]['unresolved'])
+
+    def test_incomplete_edit(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/'bad.apl').write_text('context {')
+            (Path(d)/'good.apl').write_text('fn main() -> Int { return 1 }')
+            self.assertEqual(locate(d,'good')['items'][0]['id'],'good.apl')
+            self.assertTrue(locate(d,'bad')['items'][0]['unresolved'])
 
     def test_limits(self):
         self.assertFalse(locate('.','randomxyz')['items'])
