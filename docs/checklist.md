@@ -14,121 +14,121 @@ For pay of 10,005 cents and a rate of 500 basis points, the result must be 500 c
 ## 1 · Set the baseline before inventing syntax
 Research — A, C, S, AA
 
-- [ ] **P0** Freeze identical fixtures, error policies, payloads and observable outputs for APL, Rust and C#. Include new features, multi-file changes, debugging and cancellation repairs.
-- [ ] **P0** Implement the Rust reference with async I/O and parallel computation. Use C# Tasks and bounded parallelism as the API usability reference.
-- [ ] **P0** Give Rust equivalent symbol queries and structured compiler feedback. Compare plain Rust, enhanced Rust and APL under equal budgets.
-- [ ] **P0** Write a compact language guide with runnable examples, negative examples and a grammar. Include documentation tokens in cost. Test unfamiliar models in fresh sessions.
-- [ ] **P0** Freeze hidden tests and expected contracts outside the agent's editable tree. Seed incorrect patches and confirm the evaluator catches them.
-- [ ] **P1** Compare agents with and without each of semantic queries, structured errors and constrained generation. Change only one feature per comparison.
+- [ ] C01 **P0** Freeze identical fixtures, error policies, payloads and observable outputs for APL, Rust and C#. Include new features, multi-file changes, debugging and cancellation repairs.
+- [ ] C02 **P0** Implement the Rust reference with async I/O and parallel computation. Use C# Tasks and bounded parallelism as the API usability reference.
+- [ ] C03 **P0** Give Rust equivalent symbol queries and structured compiler feedback. Compare plain Rust, enhanced Rust and APL under equal budgets.
+- [ ] C04 **P0** Write a compact language guide with runnable examples, negative examples and a grammar. Include documentation tokens in cost. Test unfamiliar models in fresh sessions.
+- [ ] C05 **P0** Freeze hidden tests and expected contracts outside the agent's editable tree. Seed incorrect patches and confirm the evaluator catches them.
+- [ ] C06 **P1** Compare agents with and without each of semantic queries, structured errors and constrained generation. Change only one feature per comparison.
 
 ## 2 · Specify the smallest useful language
 Research — E, F, J
 
-- [ ] **P0** Publish a versioned grammar, lexical rules, precedence and evaluation order. Round-trip parsed programs through one canonical formatter.
-- [ ] **P0** Define immutable bindings, explicit mutation, functions, branches, loops and returns. Reject uninitialized reads and missing returns.
-- [ ] **P0** Include booleans, fixed-width integers, records, tagged unions, Option, Result and exhaustive matching. Reject missing variants.
-- [ ] **P0** Specify signedness, conversions, overflow, division by zero and rounding. Require identical debug, release and verifier behaviour at boundaries.
-- [ ] **P0** Define UTF-8 strings, byte buffers, arrays, slices and bounds failures. Test invalid input and Unicode boundaries.
-- [ ] **P0** Separate recoverable errors, cancellation and fatal failures. Specify cleanup guarantees for each exit path.
-- [ ] **P0** Define modules, imports, visibility and stable exported signatures. Reject ambiguous names and report import cycles with a path.
-- [ ] **P1** Add restricted generics and interface constraints. Measure generated code size and reject ambiguous implementations.
-- [ ] **P1** Specify floating-point behaviour before exposing floats to verified code. Test NaN, infinity and signed zero.
+- [ ] C07 **P0** Publish a versioned grammar, lexical rules, precedence and evaluation order. Round-trip parsed programs through one canonical formatter.
+- [ ] C08 **P0** Define immutable bindings, explicit mutation, functions, branches, loops and returns. Reject uninitialized reads and missing returns.
+- [ ] C09 **P0** Include booleans, fixed-width integers, records, tagged unions, Option, Result and exhaustive matching. Reject missing variants.
+- [ ] C10 **P0** Specify signedness, conversions, overflow, division by zero and rounding. Require identical debug, release and verifier behaviour at boundaries.
+- [ ] C11 **P0** Define UTF-8 strings, byte buffers, arrays, slices and bounds failures. Test invalid input and Unicode boundaries.
+- [ ] C12 **P0** Separate recoverable errors, cancellation and fatal failures. Specify cleanup guarantees for each exit path.
+- [ ] C13 **P0** Define modules, imports, visibility and stable exported signatures. Reject ambiguous names and report import cycles with a path.
+- [ ] C14 **P1** Add restricted generics and interface constraints. Measure generated code size and reject ambiguous implementations.
+- [ ] C15 **P1** Specify floating-point behaviour before exposing floats to verified code. Test NaN, infinity and signed zero.
 
 ## 3 · Design ownership and concurrency together
 Research — D, E, F, U
 
-- [ ] **P0** Choose move-by-default for owned resources and explicit cheap copies for scalars. Reject use after move, double close and escaping locals.
-- [ ] **P0** Start with scoped shared reads or one exclusive write. Test both valid disjoint reads and rejected aliases.
-- [ ] **P0** Require task captures to be transferable and shared references to be safe for concurrent access. Test nested records containing a nontransferable handle.
-- [ ] **P0** Start with owned inputs to spawned tasks. Reject unproven borrows across suspension and task escape. Show the offending capture and a safe rewrite.
-- [ ] **P0** Specify destruction order and handle partially initialized objects. Count exactly one release per acquired resource on all supported exits.
-- [ ] **P0** Define visibility after join, channel handoff and lock release. Keep raw pointers and low-level atomics internal until their memory model is specified.
-- [ ] **P1** Provide a safe synchronization library. Reject or flag locks held across await. Test lock-order inversion separately from data races.
-- [ ] **P1** Audit native libraries and foreign calls for lifetime, thread affinity and allocator ownership. Document the assumptions each safe wrapper depends on.
+- [ ] C16 **P0** Choose move-by-default for owned resources and explicit cheap copies for scalars. Reject use after move, double close and escaping locals.
+- [ ] C17 **P0** Start with scoped shared reads or one exclusive write. Test both valid disjoint reads and rejected aliases.
+- [ ] C18 **P0** Require task captures to be transferable and shared references to be safe for concurrent access. Test nested records containing a nontransferable handle.
+- [ ] C19 **P0** Start with owned inputs to spawned tasks. Reject unproven borrows across suspension and task escape. Show the offending capture and a safe rewrite.
+- [ ] C20 **P0** Specify destruction order and handle partially initialized objects. Count exactly one release per acquired resource on all supported exits.
+- [ ] C21 **P0** Define visibility after join, channel handoff and lock release. Keep raw pointers and low-level atomics internal until their memory model is specified.
+- [ ] C22 **P1** Provide a safe synchronization library. Reject or flag locks held across await. Test lock-order inversion separately from data races.
+- [ ] C23 **P1** Audit native libraries and foreign calls for lifetime, thread affinity and allocator ownership. Document the assumptions each safe wrapper depends on.
 
 ## 4 · Make concurrency a standard language experience
 Research and references — N, H, Q, Y, Z, I
 
-- [ ] **P0** Define when an async call starts, when it suspends and who owns its result. A trace test must distinguish creation, scheduling and joining.
-- [ ] **P0** Provide a scoped task group with explicit concurrent start and join. No child survives normal return, early return or error.
-- [ ] **P0** Specify sibling cancellation and simultaneous failures. Preserve secondary cleanup errors. Test two children failing before either observes cancellation.
-- [ ] **P0** Propagate parent cancellation and the earliest deadline. Use a monotonic clock. Test cancellation before start, during a wait and after completion.
-- [ ] **P0** Treat timeout as a cancellation request. Report slow cleanup separately. Confirm a noncooperative child cannot silently escape its scope.
-- [ ] **P0** Provide asynchronous timers and sockets. Prove overlap with a barrier at two local servers and verify a timer progresses on one worker.
-- [ ] **P0** Provide bounded parallel map and reduction for CPU work. Check concurrency limits, ordered output, empty batches and non-associative reductions.
-- [ ] **P0** Provide typed bounded channels. Specify full, closed and cancelled states. Wake blocked senders and receivers during shutdown.
-- [ ] **P0** Give asynchronous, CPU and blocking work explicit execution budgets. Stress all three together and measure timer delay and queue growth.
-- [ ] **P1** Define overload admission, fairness and graceful shutdown. A slow consumer must trigger backpressure or explicit rejection within a configured memory budget.
-- [ ] **P1** Support wait-all and first-success policies with explicit loser cleanup. Test ties, total failure and cancellation during selection.
-- [ ] **P1** Document cancellation after an external write. Simulate a lost acknowledgement and verify an idempotent application retry does not duplicate the write.
-- [ ] **P1** Expose task trees, queue depth, wait reasons, cancellation latency and blocked workers. Reconstruct a stalled request from its trace.
+- [ ] C24 **P0** Define when an async call starts, when it suspends and who owns its result. A trace test must distinguish creation, scheduling and joining.
+- [ ] C25 **P0** Provide a scoped task group with explicit concurrent start and join. No child survives normal return, early return or error.
+- [ ] C26 **P0** Specify sibling cancellation and simultaneous failures. Preserve secondary cleanup errors. Test two children failing before either observes cancellation.
+- [ ] C27 **P0** Propagate parent cancellation and the earliest deadline. Use a monotonic clock. Test cancellation before start, during a wait and after completion.
+- [ ] C28 **P0** Treat timeout as a cancellation request. Report slow cleanup separately. Confirm a noncooperative child cannot silently escape its scope.
+- [ ] C29 **P0** Provide asynchronous timers and sockets. Prove overlap with a barrier at two local servers and verify a timer progresses on one worker.
+- [ ] C30 **P0** Provide bounded parallel map and reduction for CPU work. Check concurrency limits, ordered output, empty batches and non-associative reductions.
+- [ ] C31 **P0** Provide typed bounded channels. Specify full, closed and cancelled states. Wake blocked senders and receivers during shutdown.
+- [ ] C32 **P0** Give asynchronous, CPU and blocking work explicit execution budgets. Stress all three together and measure timer delay and queue growth.
+- [ ] C33 **P1** Define overload admission, fairness and graceful shutdown. A slow consumer must trigger backpressure or explicit rejection within a configured memory budget.
+- [ ] C34 **P1** Support wait-all and first-success policies with explicit loser cleanup. Test ties, total failure and cancellation during selection.
+- [ ] C35 **P1** Document cancellation after an external write. Simulate a lost acknowledgement and verify an idempotent application retry does not duplicate the write.
+- [ ] C36 **P1** Expose task trees, queue depth, wait reasons, cancellation latency and blocked workers. Reconstruct a stalled request from its trace.
 
 ## 5 · Verify what the agent changes
 Research and references — F, J, T, X, R
 
-- [ ] **P0** Support preconditions, postconditions and assertions for pure integer functions. Check callers as well as bodies. Test an invalid rate and an incorrect cap.
-- [ ] **P0** Model finite-width arithmetic accurately. Reject an intermediate overflow even when the mathematical final result fits.
-- [ ] **P0** Distinguish proved, disproved, unknown, unsupported and timed out. Only a proof passes the verified build. Replay concrete counterexamples where available.
-- [ ] **P0** Detect contradictory preconditions and unreachable success paths. Require valid examples and deliberately wrong implementations that the specification must reject.
-- [ ] **P0** Protect specifications, verifier flags, trusted assumptions and hidden tests through external permissions. Reject a patch that weakens a contract or skips verification.
-- [ ] **P0** Enforce a pure subset. A pure function calling an indirect I/O wrapper must fail. Keep database atomicity and isolation as separate integration obligations.
-- [ ] **P1** Add loop invariants, termination measures and mutation permissions. Distinguish partial correctness from termination in output.
-- [ ] **P1** Emit a verification manifest covering source revision, assumptions, solver, runtime, compiler and foreign code. Invalidate dependent proofs when assumptions change.
-- [ ] **P1** Check task protocols against a small state model. Report bounds and unexplored behaviours. A sequential function proof alone gives no concurrency guarantee.
+- [ ] C37 **P0** Support preconditions, postconditions and assertions for pure integer functions. Check callers as well as bodies. Test an invalid rate and an incorrect cap.
+- [ ] C38 **P0** Model finite-width arithmetic accurately. Reject an intermediate overflow even when the mathematical final result fits.
+- [ ] C39 **P0** Distinguish proved, disproved, unknown, unsupported and timed out. Only a proof passes the verified build. Replay concrete counterexamples where available.
+- [ ] C40 **P0** Detect contradictory preconditions and unreachable success paths. Require valid examples and deliberately wrong implementations that the specification must reject.
+- [ ] C41 **P0** Protect specifications, verifier flags, trusted assumptions and hidden tests through external permissions. Reject a patch that weakens a contract or skips verification.
+- [ ] C42 **P0** Enforce a pure subset. A pure function calling an indirect I/O wrapper must fail. Keep database atomicity and isolation as separate integration obligations.
+- [ ] C43 **P1** Add loop invariants, termination measures and mutation permissions. Distinguish partial correctness from termination in output.
+- [ ] C44 **P1** Emit a verification manifest covering source revision, assumptions, solver, runtime, compiler and foreign code. Invalidate dependent proofs when assumptions change.
+- [ ] C45 **P1** Check task protocols against a small state model. Report bounds and unexplored behaviours. A sequential function proof alone gives no concurrency guarantee.
 
 ## 6 · Give agents a compiler interface
 Research — A, B, S, AA, T
 
-- [ ] **P0** Emit versioned JSON diagnostics with code, location, expected and actual types, related locations and supported repairs. Keep the human-readable version consistent.
-- [ ] **P0** Query definitions, references, callers, types, effects, contracts and impacted tests by symbol. Return a revision identifier and flag incomplete results.
-- [ ] **P0** Offer incremental checking for partial edits. Compare the result after a dependency change with a clean rebuild to catch stale diagnostics.
-- [ ] **P0** Return a bounded context bundle for one change. Include public dependencies and examples. Test that unrelated modules stay out.
-- [ ] **P1** Add transactional rename, replace-body and change-signature edits with a preview. Reject stale revisions and roll back failed edits without losing comments.
-- [ ] **P1** Add expected-type and valid-completion queries. Measure type-error reduction, wall time and hidden-test success separately.
-- [ ] **P1** Provide one CLI for format, check, verify, test, build, inspect and replay. Test the same requests through editor and agent clients.
-- [ ] **P1** Run generated builds and tests with bounded CPU, memory, disk and time. Verify unapproved network access, host secrets and protected files remain inaccessible.
+- [ ] C46 **P0** Emit versioned JSON diagnostics with code, location, expected and actual types, related locations and supported repairs. Keep the human-readable version consistent.
+- [ ] C47 **P0** Query definitions, references, callers, types, effects, contracts and impacted tests by symbol. Return a revision identifier and flag incomplete results.
+- [ ] C48 **P0** Offer incremental checking for partial edits. Compare the result after a dependency change with a clean rebuild to catch stale diagnostics.
+- [ ] C49 **P0** Return a bounded context bundle for one change. Include public dependencies and examples. Test that unrelated modules stay out.
+- [ ] C50 **P1** Add transactional rename, replace-body and change-signature edits with a preview. Reject stale revisions and roll back failed edits without losing comments.
+- [ ] C51 **P1** Add expected-type and valid-completion queries. Measure type-error reduction, wall time and hidden-test success separately.
+- [ ] C52 **P1** Provide one CLI for format, check, verify, test, build, inspect and replay. Test the same requests through editor and agent clients.
+- [ ] C53 **P1** Run generated builds and tests with bounded CPU, memory, disk and time. Verify unapproved network access, host secrets and protected files remain inaccessible.
 
 ## 7 · Generate and validate native code
 Research and reference — K, L, R
 
-- [ ] **P0** Lower source to a typed intermediate representation with source spans, explicit moves, cleanup edges and suspension points. Check the representation before code generation.
-- [ ] **P0** Start with one native target and one backend. Proposed route is generated safe Rust plus an integrated runtime on Linux x86-64. Map backend errors to APL source.
-- [ ] **P0** Specify layouts, alignment, calling conventions and allocation behaviour at module boundaries. Check sizes and offsets in an interoperability test.
-- [ ] **P0** Compare generated executables against a small independent reference evaluator on well-defined random programs. Minimize every disagreement into a regression test.
-- [ ] **P0** Compare debug and optimized builds on checked arithmetic, cancellation and cleanup. Preserve observable errors across optimizations.
-- [ ] **P1** Profile hidden copies, allocations, suspended task size and executable growth. Require evidence before introducing a custom optimizer.
-- [ ] **P1** Use bounded translation validation on supported IR transformations if generating LLVM directly. Keep excluded cases visible in reports.
+- [ ] C54 **P0** Lower source to a typed intermediate representation with source spans, explicit moves, cleanup edges and suspension points. Check the representation before code generation.
+- [ ] C55 **P0** Start with one native target and one backend. Proposed route is generated safe Rust plus an integrated runtime on Linux x86-64. Map backend errors to APL source.
+- [ ] C56 **P0** Specify layouts, alignment, calling conventions and allocation behaviour at module boundaries. Check sizes and offsets in an interoperability test.
+- [ ] C57 **P0** Compare generated executables against a small independent reference evaluator on well-defined random programs. Minimize every disagreement into a regression test.
+- [ ] C58 **P0** Compare debug and optimized builds on checked arithmetic, cancellation and cleanup. Preserve observable errors across optimizations.
+- [ ] C59 **P1** Profile hidden copies, allocations, suspended task size and executable growth. Require evidence before introducing a custom optimizer.
+- [ ] C60 **P1** Use bounded translation validation on supported IR transformations if generating LLVM directly. Keep excluded cases visible in reports.
 
 ## 8 · Make a service deployable and diagnosable
 Research — I, Q, U, Y. Packaging and platform choices are engineering recommendations.
 
-- [ ] **P0** Ship a minimal standard library for collections, errors, buffers, clocks, tasks and local I/O. Run examples as tests.
-- [ ] **P0** Include unit, integration, compile-fail, property and regression tests. Exercise invalid programs as often as successful examples.
-- [ ] **P0** Record scheduling decisions, virtual time and external event order. Reproduce a known cancellation failure from a trace on the same build.
-- [ ] **P1** Explore bounded task schedules with simulated I/O. Seed deadlock, lost wakeup and close-versus-send bugs. Report explored limits and missed bugs.
-- [ ] **P1** Add manifests, dependency locking, checksums and reproducible toolchain versions. Build a pinned project offline from a populated cache.
-- [ ] **P1** Ship stack traces, source maps, contextual logs and a profiler path. Locate an injected fault in generated async code from the original source.
-- [ ] **P1** Integrate maintained HTTP, TLS, serialization and database libraries. Test malformed bodies, connection exhaustion and transaction rollback.
-- [ ] **P1** Provide a small C ABI and .NET wrapper. Test string ownership, error transfer, cancellation and repeated calls without leaks.
-- [ ] **P1** Publish versioning, compatibility, deprecation and migration rules. Rebuild an older example and diagnose a deliberate breaking change.
+- [ ] C61 **P0** Ship a minimal standard library for collections, errors, buffers, clocks, tasks and local I/O. Run examples as tests.
+- [ ] C62 **P0** Include unit, integration, compile-fail, property and regression tests. Exercise invalid programs as often as successful examples.
+- [ ] C63 **P0** Record scheduling decisions, virtual time and external event order. Reproduce a known cancellation failure from a trace on the same build.
+- [ ] C64 **P1** Explore bounded task schedules with simulated I/O. Seed deadlock, lost wakeup and close-versus-send bugs. Report explored limits and missed bugs.
+- [ ] C65 **P1** Add manifests, dependency locking, checksums and reproducible toolchain versions. Build a pinned project offline from a populated cache.
+- [ ] C66 **P1** Ship stack traces, source maps, contextual logs and a profiler path. Locate an injected fault in generated async code from the original source.
+- [ ] C67 **P1** Integrate maintained HTTP, TLS, serialization and database libraries. Test malformed bodies, connection exhaustion and transaction rollback.
+- [ ] C68 **P1** Provide a small C ABI and .NET wrapper. Test string ownership, error transfer, cancellation and repeated calls without leaks.
+- [ ] C69 **P1** Publish versioning, compatibility, deprecation and migration rules. Rebuild an older example and diagnose a deliberate breaking change.
 
 ## 9 · Decide whether to continue
 Research — A, C, S, AA, I
 
-- [ ] **P0** Start with 12 paired tasks across creation, maintenance, verification and concurrency. Use two models and three fresh runs per task per configuration. This is a pilot.
-- [ ] **P0** Record all attempts including failures, tool output, retries, documentation, wall time and total inference cost. Divide total spend by independently accepted changes. Report zero successes explicitly.
-- [ ] **P0** Measure clean and incremental builds, proof time, CPU throughput, peak memory, bytes per suspended task, service throughput, p50 and p99 latency and cancellation cleanup time.
-- [ ] **P0** Match hardware, worker limits, input sizes, overflow behaviour, optimization settings and I/O dependencies. Compare equal offered load and report errors and rejected requests.
-- [ ] **P1** Repeat on held-out repository tasks. Report paired differences and uncertainty by task. Keep workloads separate so an average cannot hide a regression.
-- [ ] **P1** Predeclare a decision rule. Suggested starting target is lower cost per accepted change at equal or higher correctness than enhanced Rust, with CPU throughput at least 90% of Rust and service p99 at most 110% of Rust at matched load. Treat inconclusive results as inconclusive.
+- [ ] C70 **P0** Start with 12 paired tasks across creation, maintenance, verification and concurrency. Use two models and three fresh runs per task per configuration. This is a pilot.
+- [ ] C71 **P0** Record all attempts including failures, tool output, retries, documentation, wall time and total inference cost. Divide total spend by independently accepted changes. Report zero successes explicitly.
+- [ ] C72 **P0** Measure clean and incremental builds, proof time, CPU throughput, peak memory, bytes per suspended task, service throughput, p50 and p99 latency and cancellation cleanup time.
+- [ ] C73 **P0** Match hardware, worker limits, input sizes, overflow behaviour, optimization settings and I/O dependencies. Compare equal offered load and report errors and rejected requests.
+- [ ] C74 **P1** Repeat on held-out repository tasks. Report paired differences and uncertainty by task. Keep workloads separate so an average cannot hide a regression.
+- [ ] C75 **P1** Predeclare a decision rule. Suggested starting target is lower cost per accepted change at equal or higher correctness than enhanced Rust, with CPU throughput at least 90% of Rust and service p99 at most 110% of Rust at matched load. Treat inconclusive results as inconclusive.
 
 ### P2 · Invest only when a measured problem justifies it
 
-- [ ] Build a custom scheduler only if profiling attributes a missed target to scheduling and a prototype closes the gap.
-- [ ] Add direct LLVM or a second debug backend only if the first route misses a documented runtime or feedback target. Require differential tests across both paths.
-- [ ] Add automated parallelization only for operations with proven independence and a measured speedup. Preserve error ordering and resource limits.
-- [ ] Expand proof coverage to the compiler or runtime only after defining a stable core and a reviewable trust boundary.
-- [ ] Add Windows and ARM64 after running the same concurrency, ABI and arithmetic conformance suite on each target.
+- [ ] C76 Build a custom scheduler only if profiling attributes a missed target to scheduling and a prototype closes the gap.
+- [ ] C77 Add direct LLVM or a second debug backend only if the first route misses a documented runtime or feedback target. Require differential tests across both paths.
+- [ ] C78 Add automated parallelization only for operations with proven independence and a measured speedup. Preserve error ordering and resource limits.
+- [ ] C79 Expand proof coverage to the compiler or runtime only after defining a stable core and a reviewable trust boundary.
+- [ ] C80 Add Windows and ARM64 after running the same concurrency, ABI and arithmetic conformance suite on each target.
 
 ## Reading map
 

@@ -33,3 +33,7 @@ The Python front end parses APL and checks binding names. The interpreter evalua
 ## Roadmap
 
 See the [80-item research checklist](docs/checklist.md). The next milestone is typed functions with parameters, calls and source diagnostics. Then add scoped tasks, cancellation and bounded parallelism for the payroll preview. Ownership checking, proof support and performance comparisons are future work.
+
+## Agent workflow
+
+Use `python3 tools/plan.py` for one task, `python3 tools/plan.py status` for ready work, or pass an ID such as `B01` to inspect dependencies. See [the execution plan](docs/PLAN.md) for sequencing, experiments and release criteria. The [task register](plan/tasks.tsv) maps all 80 research checks to work packages.

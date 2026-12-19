@@ -1,0 +1,23 @@
+id	needs	checks	output	acceptance
+A01	-	1,5,75	Freeze evaluation fixtures, policy and runner manifest	Reject mutated cap and skipped-test submissions. Hash fixtures and define resource limits before trials.
+A02	A01	71,73	Instrument run costs and stable event IDs	Replay the same event stream in shuffled order. Totals match. Missing token counts stay unknown.
+A03	A01	4,7	Specify grammar v0.1 and canonical formatting	Round-trip all examples twice. Specify whitespace at numeral boundaries, including 1return, and reject malformed programs consistently.
+A04	A03	46,62	Version diagnostics and freeze CLI regression fixtures	Every negative case returns one stable code and span. Repeat on two paths with normalized output.
+B01	A04	8,10,54	Split parser, typed IR and evaluators. Add typed functions and calls	Check duplicate names, arity, return types, recursion policy and overflow. Compare a two-function payroll fixture across engines.
+B02	B01	55,57,58	Build differential runner for interpreter and native targets	Generate 1000 seeded expressions. Compare values and normalized errors at debug and release settings. Save minimized disagreements.
+B03	B01	9,11,12,13	Add modules, data types, bounds and typed failures	Test import cycles, invalid UTF-8, out-of-bounds reads, missing variants and cross-module renames.
+B04	B03	47,49	Index symbols and emit bounded dependency context	Fetch one changed function and affected tests. Unrelated modules stay absent. Truncation returns a cursor.
+B05	B04	48	Cache semantic results by revision and input fingerprint	Compare incremental results with clean rebuilds after each of 100 seeded edits, including deleted exports.
+C01	B03	16,17,20	Check moves, exclusive mutation and cleanup	Reject aliasing and use after move. Count one release for each acquired resource on each exit.
+C02	C01	18,19,21	Specify transferable captures and visibility at joins	Reject nontransferable nested handles and borrow escapes. Test visibility through handoff.
+C03	B03	37,38,39,40,41,42	Isolate pure contracts and add integer proof checks	Reject a weakened contract, overflow, hidden I/O and vacuity. Solver timeout cannot pass.
+D01	C02,B02	24,25,26,27,28,63	Build scoped tasks with a virtual clock and replay	Reproduce a cancellation during cleanup. Join all children and retain simultaneous errors in stable order.
+D02	D01	29,30,31,32,61	Implement async I/O, bounded CPU work and channels	Show overlapping requests on one worker. Saturate a channel and cancel without lost wakeups or unbounded allocation.
+D03	A02,B04	2,3	Implement Rust, enhanced Rust and C# reference services	All arms pass identical fixtures. Give enhanced Rust equivalent query, edit and diagnostic interfaces.
+D04	D02,D03,C03,B05	70,72	Run the paired pilot and performance suite	Publish all attempts, independent decisions, per-task differences, resource metrics and inconclusive outcomes.
+E01	D04	50,51,52,53,6	Compare transactional edits, completions and restricted execution	Reject stale edits. Restore comments on rollback. Disable one feature per trial and rerun matched tasks.
+E02	D04	22,33,34,35,36,45,64	Stress concurrency and bounded schedule exploration	Seed deadlocks, lost wakeups, cancellation races and duplicate writes. Report detected and missed bugs with bounds.
+E03	D04	14,15,43,44	Extend types and proof coverage	Invalidate dependent proofs, distinguish termination and partial correctness, and reject unsupported floating-point proofs.
+E04	D04	23,56,65,66,67,68,69	Package the service and .NET integration	Rebuild offline and test ABI layout, ownership, source mapping, migration and transaction rollback.
+E05	E01,E02,E03,E04	59,60,74	Validate held-out tasks and profile bottlenecks	Publish paired uncertainty and failures. Record applicability of LLVM checks. Exclude unsupported transforms from proof claims.
+F01	E05	76,77,78,79,80	Evaluate optional backend, scheduler, proof and platform work	Require a measured limitation and isolated comparison per investment. Defer unsupported branches and leave those boxes open.
