@@ -16,6 +16,14 @@ fn fail(src: &str, offset: usize, code: &str, message: &str) -> ! {
     reject(format!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{message}"}}"#))
 }
 
+fn skip_space(mut rest:&str) -> &str {
+    loop {
+        rest=rest.trim_start();
+        if !rest.starts_with("//") {return rest;}
+        rest=&rest[rest.find('\n').unwrap_or(rest.len())..];
+    }
+}
+
 fn identifier(s: &str) -> bool {
     s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
 }
@@ -23,7 +31,7 @@ fn identifier(s: &str) -> bool {
 struct Function {
     tokens:Vec<String>,
     proof:Proof,
-    params:usize,
+    types:Vec<String>,
     calls:BTreeSet<String>,
     rust:String,
     metadata:String,
@@ -32,12 +40,15 @@ struct Function {
 }
 
 fn reserved(name:&str) -> bool {
-    matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input")
+    matches!(name,"fold"|"len"|"if"|"else"|"record"|"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input")
 }
 
 struct Parser<'a> {
     tokens:Vec<String>,
     functions:BTreeMap<String,Function>,
+    records:BTreeMap<String,Vec<String>>,
+    objects:BTreeMap<String,String>,
+    lists:BTreeMap<String,usize>,
     calls:BTreeSet<String>,
     src: &'a str,
     proof: Proof,
@@ -50,12 +61,7 @@ impl<'a> Parser<'a> {
     fn advance(&mut self) -> &'a str {
         let prev = self.token;
         self.tokens.push(prev.to_owned());
-        let mut rest = &self.src[self.offset + prev.len()..];
-        loop {
-            rest = rest.trim_start();
-            if !rest.starts_with("//") { break; }
-            rest = &rest[rest.find('\n').unwrap_or(rest.len())..];
-        }
+        let rest=skip_space(&self.src[self.offset + prev.len()..]);
         self.offset = self.src.len() - rest.len();
         let n = if let Some(tail) = rest.strip_prefix('"') {
             match tail.find(['"', '\n']) {
@@ -80,6 +86,46 @@ impl<'a> Parser<'a> {
         self.advance();
     }
 
+    fn record(&mut self) {
+        self.take("record");
+        let name=self.token;
+        if !identifier(name) || reserved(name) || self.records.contains_key(name) {
+            fail(self.src,self.offset,"E027","Invalid or duplicate record");
+        }
+        self.advance();
+        self.take("{");
+        let mut fields=Vec::new();
+        loop {
+            let field=self.token;
+            if !identifier(field) || reserved(field) || fields.iter().any(|x|x==field) {
+                fail(self.src,self.offset,"E027","Invalid or duplicate field");
+            }
+            fields.push(field.to_string());
+            self.advance();
+            self.take(":");
+            self.take("Int");
+            if self.token!="," {break;}
+            self.advance();
+        }
+        self.take("}");
+        self.records.insert(name.into(),fields);
+    }
+
+    // Include the referenced layout in the function's incremental proof key.
+    fn layout(&mut self,kind:&str) -> Vec<String> {
+        let fields=self.records[kind].clone();
+        self.tokens.push(format!("#{}:{}",kind,fields.join(",")));
+        fields
+    }
+
+    fn field(&self,name:&str,field:&str) -> Expr {
+        let key=format!("{name}.{field}");
+        let Some(&id)=self.proof.names.get(&key) else {
+            fail(self.src,self.offset,"E028","Unknown field");
+        };
+        Expr{code:variable(&key),id}
+    }
+
     fn expr(&mut self, min: u8, depth: usize) -> Expr {
         if depth > 256 { fail(self.src,self.offset,"E009","Expression too deep"); }
         let pos = self.offset;
@@ -89,6 +135,62 @@ impl<'a> Parser<'a> {
                 let value = self.expr(1,depth+1);
                 self.take(")");
                 value
+            }
+            "fold"|"len"=>{
+                self.take("(");
+                let name=self.token;
+                let Some(&count)=self.lists.get(name) else {fail(self.src,self.offset,"E030","Expected list");};
+                self.advance();
+                if word=="len" {
+                    self.take(")");
+                    Expr{code:format!("{count}i64"),id:self.proof.number(pos,count as i64)}
+                } else {
+                    self.take(",");
+                    let mut acc=self.expr(1,depth+1);
+                    self.take(",");
+                    let reducer=self.token;
+                    let Some(helper)=self.functions.get(reducer) else {
+                        fail(self.src,self.offset,"E021","Unknown reducer");
+                    };
+                    if helper.types!=["Int","Int"] {fail(self.src,self.offset,"E022","Reducer needs two Int parameters");}
+                    self.advance();
+                    self.take(")");
+                    self.calls.insert(reducer.into());
+                    for i in 0..count {
+                        let item=self.field(name,&i.to_string());
+                        let code=format!("apl_{reducer}({}, {})",acc.code,item.code);
+                        let id=self.proof.apply(self.src,pos,&self.functions[reducer].proof,&[acc,item]);
+                        acc=Expr{code,id};
+                    }
+                    acc
+                }
+            }
+            s if self.lists.contains_key(s)=>{
+                self.take("[");
+                let index=self.token.parse::<usize>().ok().filter(|i|*i<self.lists[s])
+                    .unwrap_or_else(||fail(self.src,self.offset,"E030","Expected in-range literal index"));
+                self.advance();
+                self.take("]");
+                self.field(s,&index.to_string())
+            }
+            "if" => {
+                let a=self.expr(1,depth+1);
+                if !matches!(self.token,"=="|"!="|"<"|">"|"<="|">=") {
+                    fail(self.src,self.offset,"E010","Expected a comparison");
+                }
+                let op=self.advance();
+                let b=self.expr(1,depth+1);
+                self.take("{");
+                self.proof.branch(pos,op,a.id,b.id);
+                let yes=self.expr(1,depth+1);
+                self.take("}");
+                self.take("else");
+                self.take("{");
+                self.proof.otherwise(pos);
+                let no=self.expr(1,depth+1);
+                self.take("}");
+                Expr{code:format!("if {} {op} {} {{ {} }} else {{ {} }}",a.code,b.code,yes.code,no.code),
+                     id:self.proof.choose(pos,yes.id,no.id)}
             }
             "min" => {
                 self.take("(");
@@ -104,20 +206,42 @@ impl<'a> Parser<'a> {
                 }
                 self.take("(");
                 let mut args=Vec::new();
+                let mut index=0;
                 if self.token!=")" {
                     loop {
-                        args.push(self.expr(1,depth+1));
+                        let Some(kind)=self.functions[s].types.get(index).cloned() else {
+                            fail(self.src,pos,"E022","Wrong argument count");
+                        };
+                        if kind=="Int" {
+                            args.push(self.expr(1,depth+1));
+                        } else {
+                            if self.objects.get(self.token)!=Some(&kind) {
+                                fail(self.src,self.offset,"E028","Expected matching record argument");
+                            }
+                            let object=self.advance();
+                            for field in &self.records[&kind] {
+                                args.push(self.field(object,field));
+                            }
+                        }
+                        index+=1;
                         if self.token!="," {break;}
                         self.advance();
                     }
                 }
                 self.take(")");
                 let helper=&self.functions[s];
-                if helper.params!=args.len() {fail(self.src,pos,"E022","Wrong argument count");}
+                if helper.types.len()!=index {fail(self.src,pos,"E022","Wrong argument count");}
                 self.calls.insert(s.into());
                 let id=self.proof.apply(self.src,pos,&helper.proof,&args);
                 let values=args.iter().map(|v|v.code.as_str()).collect::<Vec<_>>().join(", ");
                 Expr{code:format!("apl_{s}({values})"),id}
+            }
+            s if self.objects.contains_key(s)=>{
+                if self.token!="." {fail(self.src,pos,"E028","Expected field selection");}
+                self.advance();
+                let value=self.field(s,self.token);
+                self.advance();
+                value
             }
             s if self.names.contains(s) => Expr{code:format!("v_{s}"),id:self.proof.names[s]},
             s if identifier(s) => fail(self.src,pos,"E005","Unknown binding"),
@@ -181,6 +305,8 @@ impl<'a> Parser<'a> {
 
     fn function(&mut self) -> String {
         self.names.clear();
+        self.objects.clear();
+        self.lists.clear();
         let keys = ["functionality","architecture","intent","business"];
         let mut meta = std::collections::BTreeMap::new();
         if self.token == "context" {
@@ -208,24 +334,35 @@ impl<'a> Parser<'a> {
 
         self.take("fn");
         let symbol=self.token;
-        if !identifier(symbol) || (symbol!="main" && reserved(symbol)) || self.functions.contains_key(symbol) {
+        if !identifier(symbol) || (symbol!="main" && reserved(symbol)) || self.records.contains_key(symbol) || self.functions.contains_key(symbol) {
             fail(self.src,self.offset,"E023","Invalid or duplicate function");
         }
         self.advance();
         self.take("(");
         let mut params=Vec::new();
+        let mut types=Vec::new();
         if symbol!="main" && self.token!=")" {
             loop {
                 let name=self.token;
                 if !identifier(name) || reserved(name) || !self.names.insert(name) {
                     fail(self.src,self.offset,"E002","Invalid or duplicate parameter");
                 }
-                let id=self.proof.input(self.offset,name,0);
-                self.proof.names.insert(name.into(),id);
-                params.push(format!("v_{name}: i64"));
+                let pos=self.offset;
                 self.advance();
                 self.take(":");
-                self.take("Int");
+                let kind=self.token;
+                types.push(kind.to_owned());
+                let keys=if kind=="Int" {vec![name.to_string()]} else {
+                    if !self.records.contains_key(kind) {fail(self.src,self.offset,"E027","Unknown parameter type");}
+                    self.objects.insert(name.into(),kind.into());
+                    self.layout(kind).iter().map(|field|format!("{name}.{field}")).collect()
+                };
+                self.advance();
+                for key in keys {
+                    let id=self.proof.input(pos,&key,0);
+                    params.push(format!("{}: i64",variable(&key)));
+                    self.proof.names.insert(key,id);
+                }
                 if self.token!="," {break;}
                 self.advance();
             }
@@ -233,17 +370,20 @@ impl<'a> Parser<'a> {
         for token in [")","->","Int","{"] {self.take(token);}
         let mut out = if symbol=="main" {String::from("fn main() {\n")}
                       else {format!("fn apl_{symbol}({}) -> i64 {{\n",params.join(", "))};
+        let header=out.len();
+        let mut input_index=0;
         while matches!(self.token,"let"|"input"|"concurrent") {
             let concurrent = self.token=="concurrent";
             if concurrent { self.advance(); self.take("{"); }
             let mut pending = Vec::new();
+            let mut constructed=false;
             while self.token=="let" || (!concurrent && self.token=="input") {
                 if self.token=="input" && symbol!="main" {
                     fail(self.src,self.offset,"E019","Use typed parameters in helpers");
                 }
                 let input=self.advance()=="input";
                 let name = self.token;
-                if !identifier(name) || matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input") {
+                if !identifier(name) || reserved(name) {
                     fail(self.src,self.offset,"E002","Invalid binding");
                 }
                 if self.names.contains(name) || pending.iter().any(|(n,_)| *n==name) {
@@ -252,16 +392,65 @@ impl<'a> Parser<'a> {
                 self.advance();
                 self.take("=");
                 let pos=self.offset;
+                if !input && !concurrent && self.token=="[" {
+                    self.advance();
+                    let mut size=0;
+                    loop {
+                        if size==64 || self.token=="]" {fail(self.src,self.offset,"E030","Expected 1 to 64 elements");}
+                        let item=self.expr(1,0);
+                        let key=format!("{name}.{size}");
+                        out.push_str(&format!("    let {} = {};\n",variable(&key),item.code));
+                        self.proof.names.insert(key,item.id);
+                        size+=1;
+                        if self.token!="," {break;}
+                        self.advance();
+                    }
+                    self.take("]");
+                    self.names.insert(name);
+                    self.lists.insert(name.into(),size);
+                    constructed=true;
+                    break;
+                }
+                if !input && !concurrent && self.records.contains_key(self.token) &&
+                    skip_space(&self.src[self.offset+self.token.len()..]).starts_with('{') {
+                    let kind=self.advance();
+                    self.take("{");
+                    let mut fields=Vec::new();
+                    for field in self.layout(kind) {
+                        if !fields.is_empty() {self.take(",");}
+                        if self.token!=field {fail(self.src,self.offset,"E028","Expected named fields in declaration order");}
+                        self.advance();
+                        self.take(":");
+                        fields.push((format!("{name}.{field}"),self.expr(1,0)));
+                    }
+                    self.take("}");
+                    for (key,value) in fields {
+                        out.push_str(&format!("    let {} = {};\n",variable(&key),value.code));
+                        self.proof.names.insert(key,value.id);
+                    }
+                    self.objects.insert(name.into(),kind.into());
+                    self.names.insert(name);
+                    constructed=true;
+                    break;
+                }
+                let literal_default=self.token.as_bytes().first().is_some_and(u8::is_ascii_digit);
                 let expr=self.expr(1,0);
                 let id=if input {
+                    if !literal_default {fail(self.src,pos,"E019","Input requires a literal default");}
                     let n=expr.code.strip_suffix("i64").and_then(|x|x.parse::<i64>().ok())
                         .unwrap_or_else(||fail(self.src,pos,"E019","Input requires a literal default"));
                     self.proof.input(pos,name,n)
                 } else {expr.id};
                 self.proof.names.insert(name.into(),id);
-                pending.push((name,expr.code));
+                let code=if input {
+                    let value=format!("apl_args.get({input_index}).copied().unwrap_or({})",expr.code);
+                    input_index+=1;
+                    value
+                } else {expr.code};
+                pending.push((name,code));
                 if !concurrent { break; }
             }
+            if constructed {continue;}
             if concurrent {
                 if !(2..=8).contains(&pending.len()) {
                     fail(self.src,self.offset,"E016","Expected 2 to 8 independent bindings");
@@ -283,6 +472,9 @@ impl<'a> Parser<'a> {
             }
             self.names.extend(pending.into_iter().map(|(n,_)|n));
         }
+        if input_index>0 {
+            out.insert_str(header,&include_str!("inputs.rs.txt").replace("COUNT",&input_index.to_string()));
+        }
         out.push_str(&self.checks("requires","E011"));
         self.proof.begin_post();
         self.names.insert("result");
@@ -300,10 +492,17 @@ impl<'a> Parser<'a> {
         else {out.push_str("    v_result\n}\n");}
         self.functions.insert(symbol.into(),Function{
             tokens:std::mem::take(&mut self.tokens),
-            proof:std::mem::take(&mut self.proof), params:params.len(),
+            proof:std::mem::take(&mut self.proof), types,
             calls:std::mem::take(&mut self.calls),rust:out,metadata:fields,start:first,end,
         });
         symbol.into()
+    }
+}
+
+fn variable(key:&str) -> String {
+    match key.split_once('.') {
+        Some((name,field))=>format!("f{}_{name}_{field}",name.len()),
+        None=>format!("v_{key}"),
     }
 }
 
@@ -331,8 +530,9 @@ type Cache = BTreeMap<String,Vec<String>>;
 fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()> {
     let src = fs::read_to_string(&args[2])?;
     let mut parser=Parser{tokens:Vec::new(),proof:Proof::default(),src:&src,offset:0,token:"",names:HashSet::new(),
-                          functions:BTreeMap::new(),calls:BTreeSet::new()};
+                          records:BTreeMap::new(),objects:BTreeMap::new(),lists:BTreeMap::new(),functions:BTreeMap::new(),calls:BTreeSet::new()};
     parser.advance();
+    while parser.token=="record" {parser.record();}
     let mut order=vec![];
     loop {
         let name=parser.function();
@@ -347,7 +547,7 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     let fields=&main.metadata;
     let rust=order.iter().map(|n|funcs[n].rust.as_str()).collect::<String>();
     if args[1]=="context" {
-        if order.len()>1 {
+        if order.len()>1 || !parser.records.is_empty() {
             let entries=order.iter().map(|name| {
                 let f=&funcs[name];
                 let line=src[..f.start].matches('\n').count()+1;
@@ -355,7 +555,11 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
                 format!(r#"{{"symbol":{},"calls":[{calls}],"context":{{{}}},"line":{line},"code":{}}}"#,
                         quote(name),f.metadata,quote(&src[f.start..f.end]))
             }).collect::<Vec<_>>();
-            println!(r#"{{"schema":2,"functions":[{}]}}"#,entries.join(","));
+            let layouts=parser.records.iter().map(|(name,fields)| {
+                let keys=fields.iter().map(|s|quote(s)).collect::<Vec<_>>().join(",");
+                format!("{}:[{keys}]",quote(name))
+            }).collect::<Vec<_>>().join(",");
+            println!(r#"{{"schema":2,"records":{{{layouts}}},"functions":[{}]}}"#,entries.join(","));
             return Ok(());
         }
         let line=src[..first].matches('\n').count()+1;

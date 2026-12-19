@@ -1,0 +1,5 @@
+    let apl_invalid = || { eprintln!("E029"); std::process::exit(1) };
+    let apl_args: Vec<i64> = std::env::args_os().skip(1)
+        .map(|s| s.to_str().and_then(|x| x.parse().ok()).unwrap_or_else(apl_invalid))
+        .collect();
+    if !apl_args.is_empty() && apl_args.len() != COUNT { apl_invalid(); }

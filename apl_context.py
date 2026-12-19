@@ -41,12 +41,15 @@ def locate(root, query, limit=1, offset=0, budget=4096):
         if any(line.strip().startswith('context') for line in lines):
             from apl import Parser, Error
             try:
-                fields = Parser(read(name)).program().context
+                program = Parser(read(name)).program()
+                fields = {key: ' '.join(fn.context[key] for fn in [*program.helpers.values(),program]
+                                         if key in fn.context) for key in FIELDS}
             except Error as exc:
                 invalid[name] = exc.info
                 fields = {}
             for k,v in fields.items():
-                meta[k] = [v]
+                if v:
+                    meta[k] = [v]
         cards[name] = {k:' '.join(v) for k,v in meta.items()}
         cards[name]['anchors'] = {}
         cards[name]['source'] = name

@@ -76,6 +76,18 @@ def verify(program, inputs, helpers=None):
         op = node[0].text
         if len(node)==1:
             return str(int(op)) if op.isdigit() else env[op]
+        if op=='if':
+            test=predicate(node[1])
+            def branch(expr,condition):
+                start=len(hazards)
+                value=term(expr)
+                hazards[start:]=[f'(and {condition} {h})' for h in hazards[start:]]
+                return value
+            yes=branch(node[2],test)
+            no=branch(node[3],f'(not {test})')
+            ident='t'+str(len(definitions))
+            definitions.append(f'(define-fun {ident} () Int (ite {test} {yes} {no}))')
+            return ident
         a,b=map(term,node[1:])
         if op=='/':
             hazards.append(f'(= {b} 0)')

@@ -20,7 +20,7 @@ class Token(NamedTuple):
     column: int
 
 
-RESERVED = {'fn', 'main', 'Int', 'let', 'return', 'min', 'requires', 'ensures', 'result', 'concurrent', 'input'}
+RESERVED = {'len', 'fold', 'if', 'else', 'record', 'fn', 'main', 'Int', 'let', 'return', 'min', 'requires', 'ensures', 'result', 'concurrent', 'input'}
 COMPARE = {'<': operator.lt, '<=': operator.le, '>': operator.gt,
            '>=': operator.ge, '==': operator.eq, '!=': operator.ne}
 
@@ -36,6 +36,8 @@ class Program(NamedTuple):
     name: str
     params: list
     helpers: dict
+    types: list
+    records: dict
 
 
 class Call(NamedTuple):
@@ -79,6 +81,26 @@ class Parser:
 
     def program(self):
         self.helpers = {}
+        self.records = {}
+        while self.current.text == 'record':
+            self.take()
+            name = self.take()
+            if not NAME.fullmatch(name.text) or name.text in RESERVED or name.text in self.records:
+                raise Error(name,'E027','Invalid or duplicate record')
+            self.take('{')
+            fields = []
+            while True:
+                field = self.take()
+                if not NAME.fullmatch(field.text) or field.text in RESERVED or field.text in fields:
+                    raise Error(field,'E027','Invalid or duplicate field')
+                fields.append(field.text)
+                self.take(':')
+                self.take('Int')
+                if self.current.text != ',':
+                    break
+                self.take(',')
+            self.take('}')
+            self.records[name.text] = fields
         while True:
             fn = self.function()
             if fn.name == 'main':
@@ -88,6 +110,8 @@ class Parser:
 
     def function(self):
         self.names = set()
+        self.objects = {}
+        self.lists = {}
         metadata = {}
         if self.current.text == 'context':
             self.take()
@@ -105,20 +129,28 @@ class Parser:
             self.take('}')
         self.take('fn')
         symbol = self.take()
-        if (not NAME.fullmatch(symbol.text) or symbol.text in self.helpers
+        if (not NAME.fullmatch(symbol.text) or symbol.text in self.helpers or symbol.text in self.records
                 or symbol.text in RESERVED - {'main'}):
             raise Error(symbol,'E023','Invalid or duplicate function')
         self.take('(')
         params = []
+        types = []
         if symbol.text != 'main' and self.current.text != ')':
             while True:
                 param = self.take()
                 if not NAME.fullmatch(param.text) or param.text in RESERVED or param.text in self.names:
                     raise Error(param,'E002','Invalid or duplicate parameter')
-                params.append(param.text)
                 self.names.add(param.text)
                 self.take(':')
-                self.take('Int')
+                kind = self.take()
+                types.append(kind.text)
+                if kind.text == 'Int':
+                    params.append(param.text)
+                elif kind.text in self.records:
+                    self.objects[param.text] = kind.text
+                    params.extend(param.text+'.'+f for f in self.records[kind.text])
+                else:
+                    raise Error(kind,'E027','Unknown parameter type')
                 if self.current.text != ',':
                     break
                 self.take(',')
@@ -144,9 +176,41 @@ class Parser:
                     raise Error(name, 'E003', f'Duplicate binding {name.text}')
                 self.take('=')
                 pos = self.current
+                if not symbolic and not concurrent and pos.text == '[':
+                    self.take('[')
+                    while True:
+                        if len(pending) == 64 or self.current.text == ']':
+                            raise Error(self.current,'E030','Expected 1 to 64 elements')
+                        pending[f'{name.text}.{len(pending)}'] = self.expr()
+                        if self.current.text != ',':
+                            break
+                        self.take(',')
+                    self.take(']')
+                    self.names.add(name.text)
+                    self.lists[name.text] = len(pending)
+                    break
+                if not symbolic and not concurrent and pos.text in self.records:
+                    from itertools import chain
+                    following = next(self.tokens)
+                    self.tokens = chain([following], self.tokens)
+                    if following.text == '{':
+                        self.take()
+                        self.take('{')
+                        for i, field in enumerate(self.records[pos.text]):
+                            if i:
+                                self.take(',')
+                            if self.current.text != field:
+                                raise Error(self.current,'E028','Expected named fields in declaration order')
+                            self.take()
+                            self.take(':')
+                            pending[name.text+'.'+field] = self.expr()
+                        self.take('}')
+                        self.names.add(name.text)
+                        self.objects[name.text] = pos.text
+                        break
                 expr = self.expr()
                 if symbolic:
-                    if len(expr)!=1 or not expr[0].text.isdigit():
+                    if not pos.text.isdigit() or len(expr)!=1 or not expr[0].text.isdigit():
                         raise Error(pos,'E019','Input requires a literal default')
                     inputs.append(name.text)
                 pending[name.text] = expr
@@ -166,7 +230,7 @@ class Parser:
         self.take('return')
         value = self.expr()
         self.take('}')
-        return Program(statements, pre, post, value, metadata, groups, inputs, symbol.text, params, self.helpers if symbol.text=='main' else {})
+        return Program(statements, pre, post, value, metadata, groups, inputs, symbol.text, params, self.helpers if symbol.text=='main' else {}, types, self.records)
 
     def contracts(self, keyword):
         clauses = []
@@ -185,6 +249,47 @@ class Parser:
         if word == '(':
             left = self.expr()
             self.take(')')
+        elif word in ('fold','len'):
+            self.take('(')
+            name = self.take()
+            if name.text not in self.lists:
+                raise Error(name,'E030','Expected list')
+            count = self.lists[name.text]
+            if word == 'len':
+                left = (tok._replace(text=str(count)),)
+            else:
+                self.take(',')
+                left = self.expr()
+                self.take(',')
+                reducer = self.take()
+                if reducer.text not in self.helpers:
+                    raise Error(reducer,'E021','Unknown reducer')
+                if self.helpers[reducer.text].types != ['Int','Int']:
+                    raise Error(reducer,'E022','Reducer needs two Int parameters')
+                for i in range(count):
+                    item = (name._replace(text=f'{name.text}.{i}'),)
+                    left = Call(reducer,(left,item))
+            self.take(')')
+        elif word in self.lists:
+            self.take('[')
+            index = self.take()
+            if not re.fullmatch('[0-9]+',index.text) or len(index.text.lstrip('0')) > 2 or int(index.text.lstrip('0') or '0') >= self.lists[word]:
+                raise Error(index,'E030','Expected in-range literal index')
+            self.take(']')
+            left = (tok._replace(text=word+'.'+(index.text.lstrip('0') or '0')),)
+        elif word == 'if':
+            a = self.expr()
+            op = self.take()
+            if op.text not in COMPARE:
+                raise Error(op,'E010','Expected a comparison')
+            b = self.expr()
+            self.take('{')
+            yes = self.expr()
+            self.take('}')
+            self.take('else')
+            self.take('{')
+            left = (tok, (op, a, b), yes, self.expr())
+            self.take('}')
         elif word == 'min':
             self.take('(')
             a = self.expr()
@@ -200,16 +305,37 @@ class Parser:
                 raise Error(tok,'E021','Unknown or recursive helper')
             self.take('(')
             args = []
+            types = self.helpers[word].types
+            index = 0
             if self.current.text != ')':
                 while True:
-                    args.append(self.expr())
+                    if index >= len(types):
+                        raise Error(tok,'E022','Wrong argument count')
+                    kind = types[index]
+                    if kind == 'Int':
+                        args.append(self.expr())
+                    else:
+                        obj = self.current
+                        if self.objects.get(obj.text) != kind:
+                            raise Error(obj,'E028','Expected matching record argument')
+                        self.take()
+                        args.extend((obj._replace(text=obj.text+'.'+f),) for f in self.records[kind])
+                    index += 1
                     if self.current.text != ',':
                         break
                     self.take(',')
             self.take(')')
-            if len(args) != len(self.helpers[word].params):
+            if index != len(types):
                 raise Error(tok,'E022','Wrong argument count')
             left = Call(tok,tuple(args))
+        elif word in self.objects:
+            if self.current.text != '.':
+                raise Error(tok,'E028','Expected field selection')
+            self.take('.')
+            field = self.take()
+            if field.text not in self.records[self.objects[word]]:
+                raise Error(field,'E028','Unknown field')
+            left = (tok._replace(text=word+'.'+field.text),)
         elif word in self.names:
             left = (tok,)
         elif NAME.fullmatch(word):
@@ -231,6 +357,10 @@ def evaluate(node, env):
     op = tok.text
     if len(node) == 1:
         return int(op) if op.isdigit() else env[op]
+    if op == 'if':
+        cmp, left, right = node[1]
+        test = COMPARE[cmp.text](evaluate(left, env), evaluate(right, env))
+        return evaluate(node[2] if test else node[3], env)
     a = evaluate(node[1], env)
     b = evaluate(node[2], env)
     if op == '/':
@@ -250,15 +380,25 @@ def validate(clauses, env, code):
             raise Error(op, code, 'Contract failed')
 
 
-def run(program, args=(), helpers=None):
+def run(program, args=(), helpers=None, values=()):
+    if values and (len(values) != len(program.inputs) or any(not -MAX-1 <= v <= MAX for v in values)):
+        raise Error(Token('',1,1),'E029','Expected one signed integer per input')
+    overrides = dict(zip(program.inputs, values))
     env = dict(zip(program.params,args))
     env[None] = program.helpers if helpers is None else helpers
     for name, node in program.bindings:
-        env[name] = evaluate(node, env)
+        env[name] = overrides[name] if name in overrides else evaluate(node, env)
     validate(program.requires, env, 'E011')
     env['result'] = evaluate(program.value, env)
     validate(program.ensures, env, 'E012')
     return env['result']
+
+
+def variable(key):
+    if '.' in key:
+        name, field = key.split('.')
+        return f'f{len(name)}_{name}_{field}'
+    return 'v_' + key
 
 
 def rust_expr(node):
@@ -266,7 +406,11 @@ def rust_expr(node):
         return 'apl_'+node.token.text+'('+', '.join(map(rust_expr,node.args))+')'
     word = node[0].text
     if len(node) == 1:
-        return f'{int(word)}i64' if word.isdigit() else 'v_' + word
+        return f'{int(word)}i64' if word.isdigit() else variable(word)
+    if word == 'if':
+        cmp, left, right = node[1]
+        return (f'if {rust_expr(left)} {cmp.text} {rust_expr(right)} '
+                f'{{ {rust_expr(node[2])} }} else {{ {rust_expr(node[3])} }}')
     a, b = map(rust_expr, node[1:])
     if word == 'min':
         return f'std::cmp::min({a}, {b})'
@@ -276,8 +420,12 @@ def rust_expr(node):
 
 def emit_rust(program):
     lines = [emit_rust(helper).rstrip() for helper in program.helpers.values()]
-    params = ', '.join('v_'+name+': i64' for name in program.params)
+    params = ', '.join(variable(name)+': i64' for name in program.params)
     lines.append('fn main() {' if program.name=='main' else f'fn apl_{program.name}({params}) -> i64 {{')
+
+    if program.inputs:
+        runtime = Path(__file__).with_name('compiler').joinpath('inputs.rs.txt').read_text()
+        lines.append(runtime.replace('COUNT',str(len(program.inputs))).rstrip())
 
     def checks(clauses, code):
         failures = []
@@ -306,7 +454,10 @@ def emit_rust(program):
         i += count
         if count == 1:
             name,node = group[0]
-            lines.append(f'    let v_{name} = {rust_expr(node)};')
+            value = rust_expr(node)
+            if name in program.inputs:
+                value = f'apl_args.get({program.inputs.index(name)}).copied().unwrap_or({value})'
+            lines.append(f'    let {variable(name)} = {value};')
             continue
         names = ', '.join('v_'+name for name,_ in group)
         lines.append(f'    let ({names}) = std::thread::scope(|scope| {{')
@@ -330,8 +481,8 @@ def inspect_program(program, source):
         word = node[0].text
         if len(node) == 1:
             return int(word) if word.isdigit() else word
-        return [word, tree(node[1]), tree(node[2])]
-    return dict(schema=1, name=program.name,params=program.params,
+        return [word, *map(tree,node[1:])]
+    return dict(schema=1, name=program.name,params=program.params,types=program.types,records=program.records,
                 helpers=[inspect_program(fn,source) for fn in program.helpers.values()],context=program.context, groups=program.groups, inputs=program.inputs, revision=hashlib.sha256(source.encode()).hexdigest(),
                 intent=[line.strip()[len('// intent '):].strip() for line in source.split('\n')
                         if line.strip().startswith('// intent ')],
@@ -341,8 +492,8 @@ def inspect_program(program, source):
 
 
 def rename(source, program, old, new):
-    if program.helpers:
-        raise Error(Token(old,1,1),'E013','Rename currently supports single-function files')
+    if program.helpers or program.records or any('.' in n for n,_ in program.bindings):
+        raise Error(Token(old,1,1),'E013','Rename currently supports single-function files with scalar bindings')
     # With a single flat scope, every token matching a declared name resolves to it.
     names = dict(program.bindings)
     if old not in names or not NAME.fullmatch(new) or new in RESERVED or new in names:
@@ -364,7 +515,10 @@ def main():
     parser.add_argument('--to', dest='new')
     parser.add_argument('--inputs', nargs='*', default=[])
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--args', nargs='+')
     args = parser.parse_args()
+    if args.args and args.action != 'run':
+        parser.error('--args requires run')
     if args.action != 'verify' and (args.inputs or args.output):
         parser.error('--inputs and --output require verify')
     if args.action == 'context':
@@ -401,7 +555,13 @@ def main():
                 return subprocess.run(['rustc','--edition=2021','-O','-','-o',args.output],
                                       input=emit_rust(program),text=True).returncode
         elif args.action == 'run':
-            print(run(program))
+            try:
+                if any(not re.fullmatch(r'[+-]?[0-9]+',s) for s in args.args or []):
+                    raise ValueError
+                values = [int(s) for s in args.args or []]
+            except ValueError:
+                raise Error(Token('',1,1),'E029','Invalid integer input')
+            print(run(program,values=values))
         elif args.action == 'emit-rust':
             print(emit_rust(program))
         elif args.action == 'inspect':

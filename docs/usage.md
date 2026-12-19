@@ -72,3 +72,47 @@ One-shot native errors go to stderr. Sessions return JSON errors on stdout. Pyth
 ## Reproduce checks
 
 Run `python3 -m unittest discover -s tests -v`. Check the skip count and ensure rustc is on PATH. See [timing methodology](../benchmarks/README.md) and [incremental verification](../benchmarks/incremental.md).
+
+## Branches, records and lists
+
+An `if` expression compares integers and yields one integer. Both branches are required. Only the chosen branch executes. The [ratio example](../examples/ratio.apl) proves the helper's nonzero requirement specifically on the else path.
+
+```rust
+return if units == 0 { 0 } else { ratio(units) }
+```
+
+Use a record to group related values. Declare it before all functions. Supply fields once in declaration order and pass the whole binding by name. Read fields with a dot. Every field is an immutable Int. Two records with different names are distinct even with identical fields.
+
+```rust
+record Invoice { subtotal: Int, credit: Int }
+
+fn due(bill: Invoice) -> Int {
+    requires bill.subtotal >= 0
+    requires bill.credit >= 0
+    return if bill.credit >= bill.subtotal { 0 } else { bill.subtotal - bill.credit }
+}
+
+fn main() -> Int {
+    let order = Invoice { subtotal: 1200, credit: 300 }
+    return due(order)
+}
+```
+
+The [full invoice example](../examples/invoice.apl) includes postconditions, agent context and runtime inputs. With no arguments it prints 900. Supply every input in declaration order to override the defaults at runtime. The following runs print 175 and 0.
+
+```sh
+build/aplc build examples/invoice.apl -o build/invoice && build/invoice 200 25
+python3 apl.py run examples/invoice.apl --args 100 150
+```
+
+Runtime checks still apply. E029 means invalid integer syntax, range or argument count on a program with inputs. E011 means the values violate a requirement. Programs without input declarations do not read native arguments.
+
+For a [bounded reduction](../examples/batch.apl), declare a list with `let amounts = [10, 20, last]`. Access the first element with `amounts[0]` or the size with `len(amounts)`. Write `fold(amounts, 0, add)` to start at zero and call add(accumulator, item) from left to right. The compiler expands each call and checks every precondition. The reducer must be an earlier helper with two Int parameters. Lists hold 1–64 integers and require literal indexes. List and record construction belong in ordinary let bindings outside concurrent groups.
+
+E027 identifies a bad record declaration or type, E028 a field or record argument mismatch, E030 an invalid list or index. Native context includes record layouts. Inspect shows the expanded scalar bindings and reducer calls. Rename is restricted to single-function files with scalar bindings.
+
+## Current scope
+
+The language handles small integer rules and bounded batches. Helpers return Int. Record parameters and locals compile into separate integer values. An operation such as due has one named definition and direct callers. There is no implicit receiver, inheritance, dynamic dispatch, nested record, mutable object or heap identity.
+
+General applications still need text and Boolean values, modules, dynamic collections, general iteration, structured errors, file and network I/O, and a package ecosystem. The verified subset has no arbitrary loops or recursion. Use a host language for those parts today.

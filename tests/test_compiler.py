@@ -237,3 +237,111 @@ fn main() -> Int {
                 self.assertEqual(check(src.replace('return 1','return 2',1))['diagnostic']['code'],'E011')
             finally:
                 print('quit',file=proc.stdin,flush=True)
+
+    def test_path_sensitive_proofs(self):
+        from apl_verify import verify
+        for body, error in [
+            ('if x == 0 { 0 } else { 100 / x }', None),
+            ('if x != 0 { 1 / x } else { 1 / 0 }', 'E017'),
+            ('if x >= 0 { if x > 0 { 1 / x } else { 0 } } else { 0 }', None),
+            ('if x == 0 { 0 } else { x + 1 }','E017'),
+            ('if x == 0 { 1 } else { if x == 1 { 10 } else { 100 / x } }',None),
+            ('if x == 0 { 0 } else { safe(x) }',None),
+            ('if x == 1 { safe(x) } else { safe(x) }','E011'),
+            ('if x == 0 { 0 } else { 1 / x } + 1',None),
+        ]:
+            with self.subTest(expr=body):
+                src = ('fn safe(d: Int) -> Int { requires d != 0 return 1 / d } '
+                       'fn main() -> Int { input x = 1 return '+body+' }')
+                program = Parser(src).program()
+                self.assertEqual(verify(program,program.inputs)['status'],'disproved' if error else 'proved')
+                self.assertEqual(self.emit(src).stdout,emit_rust(program)+'\n')
+                check=sp.run([self.compiler,'check',self.source],capture_output=True)
+                if error:
+                    self.assertEqual(json.loads(check.stderr)['code'],error)
+                else:
+                    self.assertEqual(check.returncode,0,check.stderr)
+        self.compare('return if 1 == 1 { 42 } else { 1 / 0 }')
+        self.compare('return if 1 == 0 { 1 / 0 } else { 42 }')
+
+    def test_record_inputs_and_oracle(self):
+        from apl_verify import verify
+        src=Path('examples/invoice.apl').read_text()
+        program=Parser(src).program()
+        self.assertEqual(verify(program,program.inputs)['status'],'proved')
+        self.source.write_text(src)
+        info=json.loads(sp.check_output([self.compiler,'context',self.source]))
+        self.assertEqual(info['records'],{'Invoice':['subtotal','credit']})
+        sp.run([self.compiler,'build',self.source,'-o',self.binary],check=True)
+        rng=random.Random(2026)
+        maximum=2**63-1
+        cases=[(a,b) for a in [0,1,maximum] for b in [0,1,maximum]]
+        cases.extend((rng.randrange(2**63),rng.randrange(2**63)) for _ in range(100))
+        for a,b in cases:
+            expected=max(a-b,0)
+            self.assertEqual(run(program,values=[a,b]),expected)
+            self.assertEqual(int(sp.check_output([self.binary,str(a),str(b)])),expected)
+        for args,code in [(['1'],'E029'),(['1','0','0'],'E029'),(['bad','1'],'E029'),
+                          ([str(2**63),'1'],'E029'),(['-1','1'],'E011')]:
+            result=sp.run([self.binary,*args],capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertEqual(result.stderr.strip(),code)
+
+    def test_data_errors(self):
+        src=Path('examples/invoice.apl').read_text()
+        batch=Path('examples/batch.apl').read_text()
+        for bad,code in [
+            (src.replace('credit: Int','subtotal: Int'),'E027'),
+            (src.replace('bill.credit','bill.missing'),'E028'),
+            (src.replace('subtotal: total','credit: total'),'E028'),
+            (src.replace('due(current)','due(total)'),'E028'),
+            ('record Other { subtotal: Int, credit: Int } '+src.replace('= Invoice','= Other'),'E028'),
+            (src.replace('bill: Invoice','bill: Unknown'),'E027'),
+            (src.replace('return due(current)','return current'),'E028'),
+            (batch.replace('amounts[0]','amounts[3]'),'E030'),
+            (batch.replace('amounts[0]','amounts[last]'),'E030'),
+            (batch.replace('10, 20, last',''),'E030'),
+            (batch.replace('10, 20, last',','.join(['1']*65)),'E030'),
+            (batch.replace(', add)',', unknown)'),'E021'),
+            (batch.replace('requires last >= 0','input n = len(amounts) requires last >= 0'),'E019')
+        ]:
+            with self.subTest(code=code,source=bad):
+                with self.assertRaises(Error) as ctx:
+                    Parser(bad).program()
+                self.assertEqual(ctx.exception.info['code'],code)
+                self.assertEqual(json.loads(self.emit(bad).stderr)['code'],code)
+
+    def test_fold_verification(self):
+        from apl_verify import verify
+        batch=Path('examples/batch.apl').read_text()
+        program=Parser(batch).program()
+        self.assertEqual(run(program,values=[10000]),10030)
+        self.assertEqual(verify(program,program.inputs)['status'],'proved')
+        self.source.write_text(batch)
+        sp.run([self.compiler,'build',self.source,'-o',self.binary],check=True)
+        self.assertEqual(sp.check_output([self.binary,'10000']),b'10030\n')
+        unsafe=batch.replace('requires last <= 10000','')
+        program=Parser(unsafe).program()
+        self.assertEqual(verify(program,program.inputs)['status'],'disproved')
+        self.source.write_text(unsafe)
+        self.assertEqual(json.loads(sp.run([self.compiler,'check',self.source],capture_output=True).stderr)['code'],'E011')
+
+    def test_incremental_layout_and_fold(self):
+        src=Path('examples/invoice.apl').read_text()
+        batch=Path('examples/batch.apl').read_text()
+        with sp.Popen([self.compiler,'session',self.source],stdin=sp.PIPE,stdout=sp.PIPE,text=True) as proc:
+            def edit(code):
+                self.source.write_text(code)
+                print('check',file=proc.stdin,flush=True)
+                return json.loads(proc.stdout.readline())
+            try:
+                self.assertEqual(edit(src)['verified'],['due','main'])
+                changed=src.replace('subtotal: Int, credit: Int','credit: Int, subtotal: Int').replace(
+                    'subtotal: total, credit: credit','credit: credit, subtotal: total')
+                self.assertEqual(edit(changed)['verified'],['due','main'])
+                self.assertEqual(edit(changed.replace('bill.credit >= bill.subtotal','bill.credit < bill.subtotal'))['diagnostic']['code'],'E012')
+                self.assertEqual(edit(changed)['reused'],['due','main'])
+                self.assertEqual(edit(batch)['verified'],['add','main'])
+                self.assertEqual(edit(batch.replace('acc + item','item + acc'))['verified'],['add','main'])
+            finally:
+                print('quit',file=proc.stdin,flush=True)

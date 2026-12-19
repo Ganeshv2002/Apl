@@ -41,6 +41,7 @@ pub struct Expr { pub code:String, pub id:usize }
 #[derive(Clone)]
 enum Op {
     Literal(i64), Input(String,i64), Result,
+    Branch(String,usize,usize), Otherwise, Choose(usize,usize),
     CallRequires(String,usize,usize),
     Math(String,usize,usize), Guard(String,usize,usize,bool),
 }
@@ -66,6 +67,11 @@ impl Proof {
     pub fn math(&mut self,pos:usize,op:&str,a:usize,b:usize) -> usize {
         self.push(pos,Op::Math(op.into(),a,b))
     }
+    pub fn branch(&mut self,pos:usize,op:&str,a:usize,b:usize) -> usize {
+        self.push(pos,Op::Branch(op.into(),a,b))
+    }
+    pub fn otherwise(&mut self,pos:usize) -> usize {self.push(pos,Op::Otherwise)}
+    pub fn choose(&mut self,pos:usize,a:usize,b:usize) -> usize {self.push(pos,Op::Choose(a,b))}
     pub fn guard(&mut self,pos:usize,op:&str,a:usize,b:usize,post:bool) {
         self.push(pos,Op::Guard(op.into(),a,b,post));
     }
@@ -91,6 +97,9 @@ impl Proof {
             map[i]=match &helper.nodes[i].1 {
                 Op::Input(..)=>params.next().unwrap().id,
                 Op::Literal(n)=>self.number(pos,*n),
+                Op::Branch(op,a,b)=>self.branch(pos,op,map[*a],map[*b]),
+                Op::Otherwise=>self.otherwise(pos),
+                Op::Choose(a,b)=>self.choose(pos,map[*a],map[*b]),
                 Op::Math(op,a,b)=>{
                     let id=self.math(pos,op,map[*a],map[*b]);
                     self.derived.insert(id);
@@ -113,10 +122,33 @@ impl Proof {
             return;
         }
         // Constant propagation also checks the concrete defaults of symbolic inputs.
+        let mut active=true;
+        let mut stack=Vec::new();
         let mut v=vec![0i64;self.nodes.len()];
         for i in self.order() {
             let (pos,op)=&self.nodes[i];
             v[i]=match op {
+                Op::Branch(k,a,b)=>{
+                    let (x,y)=(v[*a],v[*b]);
+                    let condition=match k.as_str() {
+                        "<"=>x<y,">"=>x>y,"<="=>x<=y,">="=>x>=y,"=="=>x==y,"!="=>x!=y,
+                        _=>unreachable!()
+                    };
+                    stack.push((active,condition));
+                    active &= condition;
+                    0
+                }
+                Op::Otherwise=>{
+                    let &(outer,condition)=stack.last().unwrap();
+                    active=outer && !condition;
+                    0
+                }
+                Op::Choose(a,b)=>{
+                    let (outer,condition)=stack.pop().unwrap();
+                    active=outer;
+                    v[if condition {*a} else {*b}]
+                }
+                _ if !active=>0,
                 Op::Input(_,n)|Op::Literal(n)=>*n,
                 Op::Result=>v[self.result],
                 Op::Math(k,a,b)=>{
@@ -150,11 +182,24 @@ impl Proof {
                 script.push_str(&format!("(declare-const t{i} Int)(assert (safe t{i}))\n"));
             }
         }
+        // SMT terms are total. Only assert safety on a reachable path.
+        let mut path:Vec<(usize,bool)>=Vec::new();
         for i in self.order() {
             let (pos,op)=&self.nodes[i];
             let mut obligation=None;
             let term=match op {
                 Op::Input(..)=>continue,
+                Op::Branch(k,a,b)=>{
+                    let cmp=match k.as_str() {"=="=>"=","!="=>"distinct",x=>x};
+                    script.push_str(&format!("(define-fun p{i} () Bool ({cmp} t{a} t{b}))\n"));
+                    path.push((i,true));
+                    continue;
+                }
+                Op::Otherwise=>{path.last_mut().unwrap().1=false;continue;}
+                Op::Choose(a,b)=>{
+                    let (test,_)=path.pop().unwrap();
+                    format!("(ite p{test} t{a} t{b})")
+                }
                 Op::Literal(n)=>n.to_string(),
                 Op::Result=>format!("t{}",self.result),
                 Op::Math(k,a,b)=>{
@@ -178,7 +223,11 @@ impl Proof {
                 }
             };
             script.push_str(&format!("(define-fun t{i} () Int {term})\n"));
-            if let Some((good,code))=obligation {
+            if let Some((mut good,code))=obligation {
+                for &(test,positive) in path.iter().rev() {
+                    let cond=if positive {format!("p{test}")} else {format!("(not p{test})")};
+                    good=format!("(=> {cond} {good})");
+                }
                 script.push_str(&format!("(push)(assert (not {good}))(check-sat)"));
                 match solver.ask(&script).as_str() {
                     "unsat"=>{},

@@ -50,6 +50,8 @@ build/aplc build examples/payroll.apl -o build/payroll
 
 ## What works today
 
+The [invoice](examples/invoice.apl), [safe division](examples/ratio.apl) and [batch](examples/batch.apl) examples demonstrate immutable records, lazy if/else expressions, runtime inputs and fixed lists with checked folds. See [syntax and limits](docs/usage.md#branches-records-and-lists).
+
 Integer helpers and one main function support immutable bindings, decimal literals of up to 19 digits, parentheses, binary arithmetic, min and line comments. Multiplication and division bind tighter than addition and subtraction. Division truncates toward zero. Intermediate results use checked signed 64-bit arithmetic. The payroll example is a synthetic arithmetic fixture.
 
 The Python front end parses APL and checks binding names. The interpreter evaluates the program. The experimental compiler emits Rust source. The check command validates arithmetic and declared contracts before code generation. Front-end errors use JSON on stderr. Generated binaries currently panic on arithmetic errors.
@@ -102,7 +104,7 @@ The native command validates one file and returns metadata, starting line and pe
 
 ## Compile-time contracts
 
-Use `build/aplc check examples/safe_payroll.apl` while editing. It needs no backend invocation and never launches the target. `build/aplc build` enforces the same gate before rustc. The frontend checks fixed values directly. To verify a family of inputs, replace a literal binding such as `let pay = 10005` with `input pay = 10005`. The literal remains the executable default. It is not a command-line input. The compiler checks that default and asks Z3 whether any allowed signed 64-bit value violates arithmetic safety or a postcondition.
+Use `build/aplc check examples/safe_payroll.apl` while editing. It needs no backend invocation and never launches the target. `build/aplc build` enforces the same gate before rustc. The frontend checks fixed values directly. To verify a family of inputs, replace a literal binding such as `let pay = 10005` with `input pay = 10005`. The literal remains the executable default. Programs with inputs also accept one signed integer per input on the command line, in declaration order. The compiler checks that default and asks Z3 whether any allowed signed 64-bit value violates arithmetic safety or a postcondition.
 
 An E017 error identifies a possible arithmetic trap with a concrete input assignment. E012 reports a failed postcondition and E018 blocks inconclusive proofs. Arithmetic in bindings runs before requires clauses and cannot rely on them. The solver timeout is three seconds per obligation. This approach checks only stated properties. A wrong implementation that always returns zero can still satisfy a weak upper bound. Keep independent tests. See [timings](benchmarks/gate.md).
 
@@ -139,9 +141,9 @@ The reference interpreter evaluates independent expressions serially. Z3 verifie
 
 ## Typed helper functions
 
-[functions.apl](examples/functions.apl) defines two independent calculations and a cap. Declare each helper before its callers and finish with a parameterless main. Parameters and return values are Int. Recursion and forward references are rejected. Only main can introduce symbolic input defaults. The verifier checks every helper, including unused ones, for all admissible parameter values. Each caller must establish the callee's preconditions. A binding runs before its own function's requires clauses, so put calls that rely on those clauses in the return expression.
+[functions.apl](examples/functions.apl) defines two independent calculations and a cap. Declare each helper before its callers and finish with a parameterless main. Parameters accept Int or a declared record. Return values are Int. Recursion and forward references are rejected. Only main can introduce symbolic input defaults. The verifier checks every helper, including unused ones, for all admissible parameter values. Each caller must establish the callee's preconditions. A binding runs before its own function's requires clauses, so put calls that rely on those clauses in the return expression.
 
-Native context reports one entry per function and its direct calls. The Python interpreter supports calls and independent clean verification. The rename preview is limited to single-function files.
+Native context reports one entry per function and its direct calls. The Python interpreter supports calls and independent clean verification. The rename preview is limited to single-function files with scalar bindings.
 
 ## Incremental verification
 
