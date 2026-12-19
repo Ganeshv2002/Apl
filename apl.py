@@ -1,4 +1,4 @@
-"""APL 0.2 — expression compiler and reference interpreter."""
+"""APL 0.3 — expression compiler and reference interpreter."""
 import argparse
 import hashlib
 import operator
@@ -178,9 +178,24 @@ def emit_rust(program):
     lines = ['fn main() {']
 
     def checks(clauses, code):
-        for op, left, right in clauses:
-            cond = f'{rust_expr(left)} {op.text} {rust_expr(right)}'
-            lines.append(f'    if !({cond}) {{ eprintln!("{code}"); std::process::exit(1); }}')
+        failures = []
+        i = 0
+        while i < len(clauses):
+            op, left, right = clauses[i]
+            i += 1
+            # Never evaluate a potentially trapping upper bound eagerly.
+            if i < len(clauses) and op.text == '>=' and len(left) == len(right) == 1:
+                upper, subject, limit = clauses[i]
+                if (upper.text == '<=' and len(subject) == len(limit) == 1
+                        and left[0].text == subject[0].text and NAME.fullmatch(left[0].text)
+                        and right[0].text.isdigit() and limit[0].text.isdigit()):
+                    failures.append(f'!({rust_expr(right)}..={rust_expr(limit)}).contains(&{rust_expr(left)})')
+                    i += 1
+                    continue
+            failures.append(f'!({rust_expr(left)} {op.text} {rust_expr(right)})')
+        if failures:
+            cond = ' || '.join(failures)
+            lines.append(f'    if {cond} {{ eprintln!("{code}"); std::process::exit(1); }}')
 
     for name, node in program.bindings:
         lines.append(f'    let v_{name} = {rust_expr(node)};')

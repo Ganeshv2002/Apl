@@ -1,0 +1,179 @@
+// Native build path for APL's integer grammar. apl.py is the reference interpreter.
+use std::{collections::HashSet, env, fs, io::Write, process::{self, Command, Stdio}};
+
+fn fail(src: &str, offset: usize, code: &str, message: &str) -> ! {
+    let prefix = &src[..offset];
+    let line = prefix.matches('\n').count() + 1;
+    let col = prefix.rsplit('\n').next().unwrap().chars().count() + 1;
+    eprintln!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{message}"}}"#);
+    process::exit(1)
+}
+
+fn identifier(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+}
+
+struct Parser<'a> {
+    src: &'a str,
+    offset: usize,
+    token: &'a str,
+    names: HashSet<&'a str>,
+}
+
+impl<'a> Parser<'a> {
+    fn advance(&mut self) -> &'a str {
+        let prev = self.token;
+        let mut rest = &self.src[self.offset + prev.len()..];
+        loop {
+            rest = rest.trim_start();
+            if !rest.starts_with("//") { break; }
+            rest = &rest[rest.find('\n').unwrap_or(rest.len())..];
+        }
+        self.offset = self.src.len() - rest.len();
+        let n = if identifier(rest) {
+            rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count()
+        } else if rest.starts_with(|c: char| c.is_ascii_digit()) {
+            rest.bytes().take_while(u8::is_ascii_digit).count()
+        } else if ["->","<=",">=","==","!="].iter().any(|s| rest.starts_with(s)) {
+            2
+        } else {
+            rest.chars().next().map_or(0, char::len_utf8)
+        };
+        self.token = &rest[..n];
+        prev
+    }
+
+    fn take(&mut self, expected: &str) {
+        if self.token != expected { fail(self.src, self.offset, "E001", "Unexpected token"); }
+        self.advance();
+    }
+
+    fn expr(&mut self, min: u8, depth: usize) -> String {
+        if depth > 256 { fail(self.src,self.offset,"E009","Expression too deep"); }
+        let pos = self.offset;
+        let word = self.advance();
+        let mut left = match word {
+            "(" => {
+                let value = self.expr(1,depth+1);
+                self.take(")");
+                value
+            }
+            "min" => {
+                self.take("(");
+                let x = self.expr(1,depth+1);
+                self.take(",");
+                let y = self.expr(1,depth+1);
+                self.take(")");
+                format!("std::cmp::min({x}, {y})")
+            }
+            s if self.names.contains(s) => format!("v_{s}"),
+            s if identifier(s) => fail(self.src,pos,"E005","Unknown binding"),
+            s if s.starts_with(|c: char| c.is_ascii_digit()) => {
+                match s.parse::<i64>() {
+                    Ok(n) if s.len() <= 19 => format!("{n}i64"),
+                    _ => fail(self.src,pos,"E004","Integer literal out of range"),
+                }
+            }
+            _ => fail(self.src,pos,"E006","Expected integer expression"),
+        };
+        loop {
+            let (prec,method) = match self.token {
+                "+" => (1,"add"), "-" => (1,"sub"), "*" => (2,"mul"), "/" => (2,"div"),
+                _ => break,
+            };
+            if prec < min { break; }
+            self.advance();
+            let rhs = self.expr(prec+1,depth+1);
+            left = format!("({left}).checked_{method}({rhs}).expect(\"arithmetic error\")");
+        }
+        left
+    }
+
+    fn checks(&mut self, keyword: &str, code: &str) -> String {
+        let mut clauses = Vec::new();
+        while self.token == keyword {
+            self.advance();
+            let left = self.expr(1,0);
+            if !matches!(self.token, "<"|">"|"<="|">="|"=="|"!=") {
+                fail(self.src,self.offset,"E010","Expected a comparison");
+            }
+            let op = self.advance();
+            let right = self.expr(1,0);
+            clauses.push((left,op,right));
+        }
+        let mut conditions = Vec::new();
+        let mut i=0;
+        while i < clauses.len() {
+            let (var,op,lo) = &clauses[i];
+            // Only combine adjacent checks on the same immutable value with
+            // literal bounds. An arbitrary expression might trap if evaluated early.
+            if let Some((var2,"<=",hi)) = clauses.get(i+1) {
+                if *op == ">=" && var == var2 && var.starts_with("v_")
+                    && literal(lo) && literal(hi) {
+                    conditions.push(format!("!({lo}..={hi}).contains(&{var})"));
+                    i+=2;
+                    continue;
+                }
+            }
+            conditions.push(format!("!({var} {op} {lo})"));
+            i+=1;
+        }
+        if conditions.is_empty() { return String::new(); }
+        format!("    if {} {{ eprintln!(\"{code}\"); std::process::exit(1); }}\n",conditions.join(" || "))
+    }
+
+    fn emit(mut self) -> String {
+        self.advance();
+        for token in ["fn","main","(",")","->","Int","{"] { self.take(token); }
+        let mut out = String::from("fn main() {\n");
+        while self.token == "let" {
+            self.advance();
+            let name = self.token;
+            if !identifier(name) || matches!(name,"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result") {
+                fail(self.src,self.offset,"E002","Invalid binding");
+            }
+            if self.names.contains(name) { fail(self.src,self.offset,"E003","Duplicate binding"); }
+            self.advance();
+            self.take("=");
+            let value = self.expr(1,0);
+            self.names.insert(name);
+            out.push_str(&format!("    let v_{name} = {value};\n"));
+        }
+        out.push_str(&self.checks("requires","E011"));
+        self.names.insert("result");
+        let post = self.checks("ensures","E012");
+        self.names.remove("result");
+        self.take("return");
+        let value = self.expr(1,0);
+        self.take("}");
+        self.take("");
+        out.push_str(&format!("    let v_result = {value};\n{post}"));
+        out.push_str("    println!(\"{}\", v_result);\n}\n");
+        out
+    }
+}
+
+fn literal(s: &str) -> bool {
+    s.strip_suffix("i64").is_some_and(|x| x.parse::<i64>().is_ok())
+}
+
+fn main() -> std::io::Result<()> {
+    let args: Vec<_> = env::args().collect();
+    if !((args.len()==3 && args[1]=="emit-rust") ||
+        (args.len()==5 && args[1]=="build" && args[3]=="-o")) {
+        eprintln!("Usage: aplc emit-rust FILE | aplc build FILE -o OUTPUT");
+        process::exit(2);
+    }
+    let src = fs::read_to_string(&args[2])?;
+    let rust = Parser{src:&src,offset:0,token:"",names:HashSet::new()}.emit();
+    if args[1]=="emit-rust" { print!("{rust}"); return Ok(()); }
+    if fs::canonicalize(&args[4]).is_ok_and(|p| Some(p)==fs::canonicalize(&args[2]).ok()) {
+        fail(&src,0,"E009","Output would overwrite source");
+    }
+    let mut child = Command::new("rustc").args(["--edition=2021","-O","-","-o",&args[4]])
+        .stdin(Stdio::piped()).spawn()?;
+    let sent = child.stdin.take().unwrap().write_all(rust.as_bytes());
+    let result = child.wait()?;
+    if !result.success() { process::exit(result.code().unwrap_or(1)); }
+    sent
+}
