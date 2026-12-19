@@ -31,3 +31,16 @@ The 340 successful output checks cover the two language implementations. These a
 ## Remaining before A01 acceptance
 
 The local namespace isolation probe failed during network setup. Keep arbitrary worker execution off. Qualify a separate runner that enforces network, resource, file and evaluator isolation. Independently detect source and contract tampering, score P01 against unseen variants, test every negative control end to end and freeze private service payloads. Verify actual compiler, solver and harness versions in the runner. The public manifest records target settings only. No checklist completion or model performance claim follows from this preflight.
+
+## A02 · Offline usage replay
+
+Run `python3 tools/pilot_ledger.py < build/events.jsonl` with trusted events for all scheduled jobs. The input may be shuffled. Each run uses consecutive sequence numbers starting at zero. Each usage event holds deltas, including repairs and failed attempts. The last event is the validator outcome. For example, a single run's records could look like this.
+
+```jsonl
+{"run":"P02-f1-r1-apl","seq":0,"input_tokens":10,"output_tokens":3,"calls":1,"repairs":0,"repeated_reads":0}
+{"run":"P02-f1-r1-apl","seq":1,"agent":"modelA-v1","outcome":"accepted","friction":"none","elapsed_ms":25}
+```
+
+Use null for missing input or output usage. Count tool replies already included in model input only once. Use the outcome and friction enumerations in tools/experience.py. The replay rejects incomplete schedules, duplicate sequences, internal gaps, inconsistent model assignments and observed over-budget acceptances. It reports task summaries and edit-only totals per arm and agent. P01 stays outside the edit denominator. A missing usage count makes the affected total unknown. No accepted edits makes cost per acceptance undefined.
+
+The synthetic regression uses 15 edits per model and arm. Ten successes at 13 tokens each plus five timeouts at 26 tokens each give 260 tokens and 26 tokens per acceptance. These are invented checks of the arithmetic. Real usage capture, billed-cost accounting, model identity verification and enforcement of live limits still require trusted runner integration.
