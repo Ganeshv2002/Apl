@@ -1,0 +1,168 @@
+"""APL 0.1 — expression compiler and reference interpreter."""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+MAX = 2**63 - 1
+TOKEN = re.compile(r'//[^\n]*|\s+|->|[a-zA-Z_][a-zA-Z_0-9]*|[0-9]+|.')
+NAME = re.compile(r'[a-zA-Z_][a-zA-Z_0-9]*')
+PRECEDENCE = {'+': 1, '-': 1, '*': 2, '/': 2}
+
+
+class Token(NamedTuple):
+    text: str
+    line: int
+    column: int
+
+
+class Error(Exception):
+    def __init__(self, token, code, message):
+        self.info = dict(code=code, line=token.line, column=token.column, message=message)
+        super().__init__(message)
+
+
+def lex(source):
+    line = column = 1
+    for match in TOKEN.finditer(source):
+        word = match.group()
+        if not word.isspace() and not word.startswith('//'):
+            yield Token(word, line, column)
+        if '\n' in word:
+            line += word.count('\n')
+            column = 1 + len(word.rsplit('\n', 1)[1])
+        else:
+            column += len(word)
+    yield Token('', line, column)
+
+
+class Parser:
+    def __init__(self, source):
+        self.tokens = lex(source)
+        self.current = next(self.tokens)
+        self.names = set()
+
+    def take(self, expected=None):
+        tok = self.current
+        if expected is not None and tok.text != expected:
+            raise Error(tok, 'E001', f"Expected {expected!r}, found {tok.text!r}")
+        if tok.text:
+            self.current = next(self.tokens)
+        return tok
+
+    def program(self):
+        for word in ('fn', 'main', '(', ')', '->', 'Int', '{'):
+            self.take(word)
+        statements = []
+        while self.current.text == 'let':
+            self.take()
+            name = self.take()
+            if not NAME.fullmatch(name.text) or name.text in ('let','return','fn','min','Int','main'):
+                raise Error(name, 'E002', 'Expected a non-reserved identifier')
+            if name.text in self.names:
+                raise Error(name, 'E003', f'Duplicate binding {name.text}')
+            self.take('=')
+            statements.append((name.text, self.expr()))
+            self.names.add(name.text)
+        self.take('return')
+        statements.append((None, self.expr()))
+        self.take('}')
+        self.take('')
+        return statements
+
+    def expr(self, minimum=1):
+        tok = self.take()
+        word = tok.text
+        if word == '(':
+            left = self.expr()
+            self.take(')')
+        elif word == 'min':
+            self.take('(')
+            a = self.expr()
+            self.take(',')
+            left = (tok, a, self.expr())
+            self.take(')')
+        elif re.fullmatch('[0-9]+', word):
+            if len(word) > 19 or int(word) > MAX:
+                raise Error(tok, 'E004', 'Literal exceeds 19 digits or signed 64-bit range')
+            left = (tok,)
+        elif word in self.names:
+            left = (tok,)
+        elif NAME.fullmatch(word):
+            raise Error(tok, 'E005', f'Unknown binding {word}')
+        else:
+            raise Error(tok, 'E006', 'Expected integer expression')
+        while PRECEDENCE.get(self.current.text, 0) >= minimum:
+            op = self.take()
+            left = (op, left, self.expr(PRECEDENCE[op.text] + 1))
+        return left
+
+
+def evaluate(node, env):
+    tok = node[0]
+    op = tok.text
+    if len(node) == 1:
+        return int(op) if op.isdigit() else env[op]
+    a = evaluate(node[1], env)
+    b = evaluate(node[2], env)
+    if op == '/':
+        if b == 0:
+            raise Error(tok, 'E007', 'Division by zero')
+        result = (abs(a) // abs(b)) * (-1 if (a < 0) != (b < 0) else 1)
+    else:
+        result = {'+': int.__add__, '-': int.__sub__, '*': int.__mul__, 'min': min}[op](a,b)
+    if not -MAX-1 <= result <= MAX:
+        raise Error(tok, 'E008', 'Signed 64-bit overflow')
+    return result
+
+
+def run(program):
+    env = {}
+    for name, node in program:
+        env[name] = evaluate(node, env)
+    return env[None]
+
+
+def rust_expr(node):
+    word = node[0].text
+    if len(node) == 1:
+        return f'{int(word)}i64' if word.isdigit() else 'v_' + word
+    a, b = map(rust_expr, node[1:])
+    if word == 'min':
+        return f'std::cmp::min({a}, {b})'
+    method = {'+':'add', '-':'sub', '*':'mul', '/':'div'}[word]
+    return f'({a}).checked_{method}({b}).expect("arithmetic error")'
+
+
+def emit_rust(program):
+    lines = ['fn main() {']
+    for name, node in program:
+        value = rust_expr(node)
+        lines.append(f'    let v_{name} = {value};' if name else f'    println!("{{}}", {value});')
+    return '\n'.join(lines + ['}'])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('action', choices=['run', 'check', 'emit-rust'])
+    parser.add_argument('file', type=Path)
+    args = parser.parse_args()
+    try:
+        program = Parser(args.file.read_text(encoding='utf-8')).program()
+        if args.action == 'run':
+            print(run(program))
+        elif args.action == 'emit-rust':
+            print(emit_rust(program))
+        else:
+            print('{"ok":true}')
+    except (Error, OSError, UnicodeError, RecursionError) as exc:
+        info = exc.info if isinstance(exc, Error) else dict(code='E009', message=str(exc))
+        print(json.dumps(dict(file=str(args.file), **info)), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

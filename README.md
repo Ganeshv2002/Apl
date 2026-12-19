@@ -1,0 +1,35 @@
+# APL · Artificial Intelligence Programming Language
+
+Pronounced **Apple**. An experimental language for AI coding agents, with native performance, structured concurrency and verifiable contracts as research goals. This independent project is distinct from the established APL array language.
+
+## Try the prototype
+
+From the project root, use Python 3.10+ with no additional packages.
+
+```sh
+python3 apl.py check examples/hello.apl
+python3 apl.py run examples/hello.apl
+python3 apl.py run examples/payroll.apl
+python3 -m unittest discover -s tests -v
+```
+
+Expect a JSON success response, then 42 and 400. On Windows use `py -3` in place of `python3`.
+
+### Optional native build on Linux with Rust installed
+
+```sh
+mkdir -p build
+python3 apl.py emit-rust examples/payroll.apl > build/payroll.rs
+rustc -O build/payroll.rs -o build/payroll
+./build/payroll
+```
+
+## What works today
+
+A single integer-returning main function supports immutable bindings, decimal literals of up to 19 digits, parentheses, binary arithmetic, min and line comments. Multiplication and division bind tighter than addition and subtraction. Division truncates toward zero. Intermediate results use checked signed 64-bit arithmetic. The payroll example is a synthetic arithmetic fixture.
+
+The Python front end parses APL and checks binding names. The interpreter evaluates the program. The experimental compiler emits Rust source. The check command does not execute arithmetic or prove contracts. Front-end errors use JSON on stderr. Generated binaries currently panic on arithmetic errors.
+
+## Roadmap
+
+See the [80-item research checklist](docs/checklist.md). The next milestone is typed functions with parameters, calls and source diagnostics. Then add scoped tasks, cancellation and bounded parallelism for the payroll preview. Ownership checking, proof support and performance comparisons are future work.
