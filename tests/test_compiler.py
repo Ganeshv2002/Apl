@@ -506,3 +506,21 @@ fn main() -> Int { return parallel(12) }"""
         self.assertEqual(card['verification'],'not-run')
         with self.assertRaises(ValueError):
             describe(self.compiler,source,'missing')
+
+    def test_atomic_edit(self):
+        from tools.agent import revision,edit
+        src=Path('examples/functions.apl').read_bytes()
+        self.source.write_bytes(src)
+        patch=dict(revision=revision(src),returns={'savings':'pay / 25','premium':'pay / 200'})
+        self.assertEqual(edit(self.compiler,self.source,patch)['status'],'preview')
+        self.assertEqual(self.source.read_bytes(),src)
+        for bad in ['pay / 0','pay } fn injected() -> Int { return 0','missing','pay + 1']:
+            with self.assertRaises(ValueError):
+                edit(self.compiler,self.source,dict(patch,returns={'savings':'pay / 25','premium':bad}),True)
+            self.assertEqual(self.source.read_bytes(),src)
+        result=edit(self.compiler,self.source,patch,True)
+        new=self.source.read_bytes()
+        self.assertEqual(result['revision'],revision(new))
+        self.assertEqual(new,src.replace(b'pay / 20',b'pay / 25').replace(b'pay / 100',b'pay / 200'))
+        with self.assertRaisesRegex(ValueError,'Stale'):
+            edit(self.compiler,self.source,patch,True)

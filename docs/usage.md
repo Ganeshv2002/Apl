@@ -173,3 +173,16 @@ The cache generation uses Linux file identities including change time for the dr
 ### Compact agent context
 
 Run `python3 tools/agent.py context examples/functions.apl capped` from the repository root. It extracts the exact return expression, signature, contracts, effects and impact from a single compiler snapshot. The revision covers the entire file including comments. Authored metadata stays separate from derived facts. No proof is implied. Output defaults to 2,048 UTF-8 bytes. Increase --bytes for larger functions. Pass --compiler PATH before the command for a different native driver.
+
+### Transactional edits on Linux
+
+Use the context revision from the exact file you plan to edit. This example works on a scratch copy.
+
+```sh
+cp examples/functions.apl build/demo.apl
+python3 tools/agent.py context build/demo.apl savings | python3 -c 'import json,sys; print(json.dumps(dict(revision=json.load(sys.stdin)["revision"],returns={"savings":"pay / 25","premium":"pay / 200"})))' > build/edit.json
+python3 tools/agent.py edit build/demo.apl build/edit.json
+python3 tools/agent.py edit build/demo.apl build/edit.json --apply
+```
+
+The default is a verified preview. Apply replaces only resolved return expressions in one regular, single-link file. Signatures, contracts and unrelated bytes stay fixed. All replacements must parse as single expressions and the entire candidate must pass a clean check. A failed check leaves the original intact. An advisory directory lock coordinates tool writers. Atomic rename preserves basic permission bits. External editors ignoring the lock can race the final check. Use a dedicated worktree. Verification covers stated contracts only.
