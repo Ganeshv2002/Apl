@@ -186,3 +186,7 @@ python3 tools/agent.py edit build/demo.apl build/edit.json --apply
 ```
 
 The default is a verified preview. Apply replaces only resolved return expressions in one regular, single-link file. Signatures, contracts and unrelated bytes stay fixed. All replacements must parse as single expressions and the entire candidate must pass a clean check. A failed check leaves the original intact. An advisory directory lock coordinates tool writers. Atomic rename preserves basic permission bits. External editors ignoring the lock can race the final check. Use a dedicated worktree. Verification covers stated contracts only.
+
+### Weak-contract audit
+
+Run `python3 tools/agent.py audit examples/functions.apl savings`. The tool checks the original, then tries zero, one, parameters and scalar locals as replacement results. A weak finding requires a verified alternative and a counterexample to equality with the original. The audit never edits the file. No-witness only means these probes did not expose a difference. A caller constraint can reject a mutant that a helper alone would permit. Unsupported or inconclusive checks remain unknown. Review the verdict in JSON, since a completed audit exits successfully even for weak contracts.

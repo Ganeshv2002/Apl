@@ -99,6 +99,46 @@ def edit(compiler,path,patch,apply=False):
         os.close(directory)
 
 
+def audit(compiler,source,symbol):
+    """A surviving alternative counts only with a proved behavioral difference."""
+    call(compiler,'check',source)
+    card=call(compiler,'deps',source,symbol)
+    fn=next(f for f in call(compiler,'ir',source)['functions'] if f['name']==symbol)
+    offset=card['return_keyword']
+    prefix=source[:offset]+b'ensures result '
+    line=prefix.count(b'\n')+1
+    column=len(prefix.rsplit(b'\n',1)[-1].decode())+1
+    probes=['0','1',*fn['params']]
+    probes.extend(b[0] for group in fn['groups'] for b in group if '.' not in b[0])
+    observations=[]
+    for expr in dict.fromkeys(probes):
+        record={'alternative':expr}
+        observations.append(record)
+        try:
+            mutant=candidate(compiler,source,{symbol:expr})
+            call(compiler,'check',mutant)
+        except ValueError as error:
+            detail=json.loads(str(error))
+            record['status']='rejected' if detail['code'] in ('E011','E012') else 'unknown'
+            record['code']=detail['code']
+            continue
+        # Require a counterexample specifically at this added postcondition.
+        probe=prefix+b'== '+expr.encode()+b'\n'+source[offset:]
+        try:
+            call(compiler,'check',probe)
+            record['status']='equivalent'
+        except ValueError as error:
+            detail=json.loads(str(error))
+            if (detail.get('code'),detail.get('line'),detail.get('column'))==('E012',line,column):
+                record['status']='survived'
+                record['witness']=detail.get('counterexample','concrete defaults')
+            else:
+                record['status']='unknown'
+    verdict='weak' if any(r['status']=='survived' for r in observations) else (
+        'inconclusive' if any(r['status']=='unknown' for r in observations) else 'no-witness')
+    return dict(symbol=symbol,verdict=verdict,probes=observations)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler',type=Path,default=Path('build/aplc'))
@@ -111,6 +151,9 @@ def main():
     patch.add_argument('file',type=Path)
     patch.add_argument('patch',type=Path)
     patch.add_argument('--apply',action='store_true')
+    audit_cmd=commands.add_parser('audit')
+    audit_cmd.add_argument('file',type=Path)
+    audit_cmd.add_argument('symbol')
     args=parser.parse_args()
     compiler=args.compiler.resolve()
     try:
@@ -118,6 +161,9 @@ def main():
             print(json.dumps(edit(compiler,args.file,json.loads(args.patch.read_text()),args.apply)))
             return 0
         source=args.file.read_bytes()
+        if args.command=='audit':
+            print(json.dumps(audit(compiler,source,args.symbol),separators=(',',':')))
+            return 0
         if args.command=='context':
             result=describe(compiler,source,args.symbol)
             wire=json.dumps(result,separators=(',',':'),ensure_ascii=False)

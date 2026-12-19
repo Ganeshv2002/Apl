@@ -524,3 +524,17 @@ fn main() -> Int { return parallel(12) }"""
         self.assertEqual(new,src.replace(b'pay / 20',b'pay / 25').replace(b'pay / 100',b'pay / 200'))
         with self.assertRaisesRegex(ValueError,'Stale'):
             edit(self.compiler,self.source,patch,True)
+
+    def test_contract_audit(self):
+        from tools.agent import audit
+        src=Path('examples/invoice.apl').read_bytes()
+        weak=src.replace(b'ensures result == bill.subtotal - min(bill.credit, bill.subtotal)',b'')
+        finding=audit(self.compiler,weak,'due')
+        self.assertEqual(finding['verdict'],'weak')
+        self.assertEqual(finding['probes'][0]['status'],'survived')
+        self.assertIn('bill.credit',finding['probes'][0]['witness'])
+        self.assertEqual(audit(self.compiler,src,'due')['verdict'],'no-witness')
+        same=b'fn main() -> Int { ensures result == 0 return 0 }'
+        self.assertEqual(audit(self.compiler,same,'main')['probes'][0]['status'],'equivalent')
+        with self.assertRaises(ValueError):
+            audit(self.compiler,same.replace(b'return 0',b'return 1'),'main')
