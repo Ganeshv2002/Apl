@@ -84,3 +84,14 @@ class Pilot(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
                 export(Path(tmp)/'unexpected','HEAD')
+
+    def test_trial_export(self):
+        from tools.trial import export
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=Path(tmp)/'trial'
+            export('P02','apl',dest)
+            self.assertEqual(sorted(p.name for p in dest.iterdir()),['P02.apl','task.json'])
+            with self.assertRaises(FileExistsError):
+                export('P02','rust',dest)
+            with self.assertRaises(ValueError):
+                export('../etc','apl',dest)

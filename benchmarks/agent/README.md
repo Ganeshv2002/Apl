@@ -55,3 +55,9 @@ rustc --edition=2021 -O build/a05-language/compiler/aplc.rs -o build/a05-languag
 ```
 
 The exporter checks the entire Git tree against a pinned object ID. A mirror can supply an identical tree with --revision. It never falls back to the working tree. Keep source checkout, manifests, context links and evaluation assets outside the worker. Expose only selected commands, the assigned fixture and matched instructions. The frozen guide and README reference the old examples and must be reviewed for task leakage before preparing the matched instructions.
+
+## Live calibration outside A05
+
+Two fresh, tool-free sessions from one model family each received the P02 request and the starter in one language. Both produced a correct first expression. The reviewed responses in [live_smoke.py](live_smoke.py) each passed 216 combinations including zero and the largest signed integer. Run `python3 benchmarks/agent/live_smoke.py` to replay those expressions. Token usage and comparable latency were unavailable. This tiny exercise provides no ranking. No enhanced Rust arm or isolated edit runner was involved.
+
+For a manual trial run `python3 tools/trial.py P02 apl /tmp/trial-apl`. Give a fresh agent only that directory. Repeat with rust and a separate destination. Capture revision, model, task, total input and output tokens including retries, time and independent pass/fail. The exporter never executes submitted code. Use a separate isolated evaluator for submissions. The network isolation probe is still blocked here.
