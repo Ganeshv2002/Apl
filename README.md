@@ -1,4 +1,4 @@
-# APL · Artificial Intelligence Programming Language
+# APL · Agent Programming Language
 
 **APL** (pronounced *Apple*) is an experimental programming language for AI coding agents. It combines checked integer arithmetic, runtime contracts and structured tools for inspecting and editing code. Its native compiler translates APL to Rust and builds an executable with `rustc`.
 

@@ -1,6 +1,6 @@
 # APL | Language design and release checklist
 
-**Artificial Intelligence Programming Language · 19 December 2026 · Proposed design**  
+**Agent Programming Language · 19 December 2026 · Proposed design**  
 The goal is to reduce the cost of correct agent-written changes while delivering native performance and integrated concurrency familiar to .NET developers. No implementation or performance results are assumed.
 
 Use this as a GitHub task list. Mark a box complete only when its test or design record is linked. **P0** establishes semantics and a working prototype. **P1** supports a service pilot. **P2** requires evidence before further investment. Section references identify relevant research. Feature choices and thresholds are engineering proposals.
