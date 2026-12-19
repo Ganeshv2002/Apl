@@ -116,3 +116,37 @@ E027 identifies a bad record declaration or type, E028 a field or record argumen
 The language handles small integer rules and bounded batches. Helpers return Int. Record parameters and locals compile into separate integer values. An operation such as due has one named definition and direct callers. There is no implicit receiver, inheritance, dynamic dispatch, nested record, mutable object or heap identity.
 
 General applications still need text and Boolean values, modules, dynamic collections, general iteration, structured errors, file and network I/O, and a package ecosystem. The verified subset has no arbitrary loops or recursion. Use a host language for those parts today.
+
+## Compact grammar
+
+Here brackets mean optional syntax, braces mean repetition, and quotes mark literal tokens. Identifiers use ASCII letters, digits and underscores and cannot start with a digit. Int literals contain at most 19 decimal digits and must fit in a signed 64-bit integer. Context strings occupy one line and have no escape syntax.
+
+```ebnf
+file       = { record }, { helper }, main ;
+record     = "record", name, "{", field, { ",", field }, "}" ;
+field      = name, ":", "Int" ;
+helper     = [ context ], "fn", name, "(", [ param, { ",", param } ], ")", body ;
+param      = name, ":", ("Int" | recordName) ;
+main       = [ context ], "fn", "main", "(", ")", body ;
+context    = "context", "{", entry, entry, entry, entry, "}" ;
+entry      = ("functionality" | "architecture" | "intent" | "business"), string ;
+body       = "->", "Int", "{", { binding }, { "requires", condition },
+             { "ensures", condition }, "return", expr, "}" ;
+binding    = "input", name, "=", number | "let", name, "=", (expr | object | list)
+           | "concurrent", "{", task, task, { task }, "}" ;
+task       = "let", name, "=", expr ;
+object     = recordName, "{", pair, { ",", pair }, "}" ;
+pair       = name, ":", expr ;
+list       = "[", expr, { ",", expr }, "]" ;
+condition  = expr, ("==" | "!=" | "<" | "<=" | ">" | ">="), expr ;
+expr       = product, { ("+" | "-"), product } ;
+product    = atom, { ("*" | "/"), atom } ;
+atom       = number | name | name, ".", name | name, "[", index, "]" | "(", expr, ")"
+           | "min", "(", expr, ",", expr, ")" | "len", "(", name, ")"
+           | "fold", "(", name, ",", expr, ",", name, ")"
+           | name, "(", [ argument, { ",", argument } ], ")"
+           | "if", condition, "{", expr, "}", "else", "{", expr, "}" ;
+argument   = expr | recordBinding ;
+```
+
+Use unique context keys. Only main accepts input declarations. Each index is an unsigned decimal literal below the list length. The preceding sections specify scope, type, size and proof rules. Use the compiler to validate these additional constraints.

@@ -21,7 +21,7 @@ fn main() -> Int {
 
 The [payroll example](examples/payroll.apl) computes a contribution of 500 cents and applies a 400-cent cap. Both the interpreter and the native executable print `400`.
 
-[Usage guide](docs/usage.md) · [Build the compiler](#apl-03-native-compiler) · [Run benchmarks](benchmarks/README.md) · [Read the plan](docs/PLAN.md)
+[Usage guide](docs/usage.md) · [Build the compiler](#apl-03-native-compiler) · [Latest benchmarks](benchmarks/verified.md) · [Read the plan](docs/PLAN.md)
 
 This project is independent of the established APL array language.
 
@@ -58,7 +58,7 @@ The Python front end parses APL and checks binding names. The interpreter evalua
 
 ## Roadmap
 
-See the [80-item research checklist](docs/checklist.md). Typed helper functions and [incremental verification](#incremental-verification) are available. The current compiler supports scoped integer tasks and integer proofs. Ownership checking, async I/O and cancellation remain future work. The [current benchmarks](benchmarks/README.md) cover a small payroll calculation.
+See the [80-item research checklist](docs/checklist.md). Typed helper functions and [incremental verification](#incremental-verification) are available. The current compiler supports scoped integer tasks and integer proofs. Ownership checking, async I/O and cancellation remain future work. The [current benchmarks](benchmarks/verified.md) cover payroll, invoices, scoped builds and incremental edits.
 
 ## Agent workflow
 

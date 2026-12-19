@@ -1,3 +1,5 @@
+For the verified compiler with records and branches, see the [updated benchmark report](verified.md).
+
 # Payroll comparison · APL 0.3 and handwritten Rust
 
 Run `python3 benchmarks/run.py` at repository root with rustc on PATH. Requires Linux, a working linker and loopback TCP. Outputs go to build/compare. The script writes raw samples to build/compare/results.json. The source adapter assumes the three fixed input bindings of examples/payroll.apl.

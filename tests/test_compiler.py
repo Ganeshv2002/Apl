@@ -345,3 +345,25 @@ fn main() -> Int {
                 self.assertEqual(edit(batch.replace('acc + item','item + acc'))['verified'],['add','main'])
             finally:
                 print('quit',file=proc.stdin,flush=True)
+
+    def test_usage_snippets_and_examples(self):
+        from apl_verify import verify
+        from apl_context import locate
+        docs=Path('docs/usage.md').read_text()
+        snippets=[part.split('```')[0] for part in docs.split('```rust\n')[1:]]
+        self.assertEqual(len(snippets),3)
+        self.assertEqual(run(Parser(snippets[0]).program()),180)
+        self.assertEqual(run(Parser(snippets[2]).program()),900)
+        self.assertIn(snippets[1].strip(),Path('examples/ratio.apl').read_text())
+        wrong=snippets[0].replace('10, 500','10, 501')
+        self.source.write_text(wrong)
+        self.assertEqual(run(Parser(wrong).program()),180)
+        self.assertEqual(json.loads(sp.run([self.compiler,'check',self.source],capture_output=True).stderr)['code'],'E012')
+        card=locate('.','outstanding amount invoice')['items'][0]
+        self.assertEqual(card['id'],'examples/invoice.apl')
+        self.assertIn('Excess credit',card['business'])
+        for src in [snippets[0],snippets[2],*(p.read_text() for p in Path('examples').glob('*.apl'))]:
+            program=Parser(src).program()
+            self.assertEqual(verify(program,program.inputs)['status'],'proved')
+            self.source.write_text(src)
+            self.assertEqual(json.loads(sp.check_output([self.compiler,'check',self.source]))['status'],'proved')
