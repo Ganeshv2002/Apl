@@ -98,3 +98,17 @@ python3 apl.py context "compiler bounds"
 ```
 
 The native command validates one file and returns metadata, starting line and complete main source. The Python CLI searches a project using lexical ranking, inline fields and optional [cross-file links](apl.context.json). It resolves anchors against live lines, marks absent or ambiguous matches as unresolved and provides a revision digest and pagination. Use --root, --offset and --bytes to control retrieval. Project lookup scans the tree on demand. Use a trusted project root. Cross-file links are curated, not an inferred call graph. See the [agent lookup pilot](benchmarks/discovery.md).
+
+## Compile-time contracts
+
+The optional verifier uses the system Z3 shared library (`libz3-4` on Debian). Run from the project root with rustc on PATH.
+
+```sh
+mkdir -p build
+python3 apl.py verify examples/safe_payroll.apl --inputs pay rate cap --output build/verified
+python3 apl.py verify examples/payroll.apl --inputs pay rate cap
+```
+
+The first command verifies the straight-line integer program before compiling the concrete fixture. The second intentionally produces a counterexample. The original benchmark can overflow before division. The safe version splits pay into quotient and remainder before multiplying. Symbolic inputs are distinct literal bindings generalized over signed 64-bit integers. Omitting --inputs checks only the fixed example. The verifier checks arithmetic traps in evaluation order, satisfiable preconditions and declared postconditions. Counterexamples, inconsistent assumptions, unsupported inputs, missing solvers and unknown results fail the gate. A failed build does not replace an older executable. Check exit status before running.
+
+The verifier proves bounds and arithmetic safety for the safe example. A separate test compares it to an independent big-integer formula. The compiler, runtime and completeness of the business specification are outside the proof. Ordinary aplc builds still use runtime checks only.

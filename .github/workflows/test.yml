@@ -8,4 +8,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustc --version
+      - run: sudo apt-get update && sudo apt-get install -y libz3-4
       - run: python3 -m unittest discover -s tests -v

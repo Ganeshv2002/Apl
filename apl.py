@@ -248,7 +248,7 @@ def rename(source, program, old, new):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['run', 'check', 'emit-rust', 'inspect', 'rename', 'context'])
+    parser.add_argument('action', choices=['run', 'check', 'emit-rust', 'inspect', 'rename', 'context', 'verify'])
     parser.add_argument('target')
     parser.add_argument('--root', type=Path, default=Path('.'))
     parser.add_argument('--limit', type=int, default=1)
@@ -256,7 +256,11 @@ def main():
     parser.add_argument('--bytes', type=int, default=4096)
     parser.add_argument('--from', dest='old')
     parser.add_argument('--to', dest='new')
+    parser.add_argument('--inputs', nargs='*', default=[])
+    parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if args.action != 'verify' and (args.inputs or args.output):
+        parser.error('--inputs and --output require verify')
     if args.action == 'context':
         from apl_context import locate
         try:
@@ -272,7 +276,24 @@ def main():
     try:
         source = args.file.read_bytes().decode('utf-8')
         program = Parser(source).program()
-        if args.action == 'run':
+        if args.action == 'verify':
+            from apl_verify import verify
+            try:
+                report = verify(program,args.inputs)
+                if args.output and report['status']=='proved':
+                    run(program)  # The concrete build must also satisfy its assumptions.
+            except (ValueError, OSError, AttributeError) as exc:
+                report = dict(status='unknown',reason=str(exc))
+            print(json.dumps(report,sort_keys=True),flush=True)
+            if report['status']!='proved':
+                return 1
+            if args.output:
+                import subprocess
+                if args.output.resolve()==args.file.resolve() or (args.output.exists() and args.output.samefile(args.file)):
+                    raise Error(Token('',1,1),'E009','Output would overwrite source')
+                return subprocess.run(['rustc','--edition=2021','-O','-','-o',args.output],
+                                      input=emit_rust(program),text=True).returncode
+        elif args.action == 'run':
             print(run(program))
         elif args.action == 'emit-rust':
             print(emit_rust(program))
