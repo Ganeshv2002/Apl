@@ -66,6 +66,7 @@ pub fn analyze(src:&str,p:&Program)->BTreeMap<String,Summary> {
             summary.effects.extend(dep.effects.iter().cloned());
             dep.callers.insert(name.clone());
         }
+        super::domains::validate(src,p,f);
         assert_eq!(calls,f.calls,"IR call graph drift");
         map.insert(name.clone(),summary);
     }
@@ -93,10 +94,10 @@ pub fn deps(src:&str, p:&Program, map:&BTreeMap<String,Summary>, symbol:&str)->S
         .map(|c|quote(&src[c.span.clone()])).collect::<Vec<_>>().join(",");
     let captures=info.captures.iter().map(strings).collect::<Vec<_>>().join(",");
     let line=src[..f.start].matches('\n').count()+1;
-    format!(concat!(r#"{{"schema":1,"symbol":{},"line":{},"bytes":[{},{}],"parameters":{},"returns":"Int","#,
+    format!(concat!(r#"{{"schema":1,"symbol":{},"line":{},"bytes":[{},{}],"parameters":{},"returns":{},"#,
         r#""calls":{},"callers":{},"dependencies":{},"recheck":{},"effects":{},"captures":[{}],"ownership":"immutable-copy","#,
         r#""return_keyword":{},"return_bytes":[{},{}],"signature":{},"contracts":[{}],"context":{{{}}},"verification":"not-run"}}"#),
-        quote(symbol),line,f.start,f.end,strings(&f.types),strings(&f.calls),strings(&info.callers),
+        quote(symbol),line,f.start,f.end,strings(&f.types),quote(&f.returns),strings(&f.calls),strings(&info.callers),
         strings(&dependencies),strings(&affected),strings(&info.effects),captures,f.return_keyword,f.return_span.start,f.return_span.end,quote(&f.signature),contracts,f.metadata)
 }
 
@@ -108,6 +109,7 @@ fn pred(c:&Predicate)->String {
 fn expr(e:&Int)->String {
     let payload=match &e.kind {
         Kind::Literal(n)=>format!(r#""literal",{n}"#),
+        Kind::Convert(target,value)=>format!(r#""convert",{},{}"#,quote(target),expr(value)),
         Kind::Read(k)=>format!(r#""read",{}"#,quote(k)),
         Kind::Binary(op,a,b)=>format!(r#""binary",{},{},{}"#,quote(op),expr(a),expr(b)),
         Kind::Call(n,args)=>format!(r#""call",{},[{}]"#,quote(n),args.iter().map(expr).collect::<Vec<_>>().join(",")),
@@ -125,8 +127,8 @@ pub fn dump(p:&Program)->String {
             format!("[{bindings}]")
         }).collect::<Vec<_>>().join(",");
         let clauses=|cs:&[Predicate]|cs.iter().map(pred).collect::<Vec<_>>().join(",");
-        format!(concat!(r#"{{"name":{},"params":{},"types":{},"groups":[{}],"requires":[{}],"ensures":[{}],"value":{},"context":{{{}}}}}"#),
-            quote(name),strings(f.params.iter().map(|(k,_)|k)),strings(&f.types),groups,
+        format!(concat!(r#"{{"name":{},"params":{},"types":{},"returns":{},"groups":[{}],"requires":[{}],"ensures":[{}],"value":{},"context":{{{}}}}}"#),
+            quote(name),strings(f.params.iter().map(|(k,_)|k)),strings(&f.types),quote(&f.returns),groups,
             clauses(&f.requires),clauses(&f.ensures),expr(&f.result),f.metadata)
     }).collect::<Vec<_>>().join(",");
     let layouts=p.records.iter().map(|(k,v)|format!("{}:{}",quote(k),strings(v))).collect::<Vec<_>>().join(",");

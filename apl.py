@@ -40,6 +40,7 @@ class Program(NamedTuple):
     helpers: dict
     types: list
     records: dict
+    returns: str = "Int"
 
 
 class Call(NamedTuple):
@@ -105,6 +106,8 @@ class Parser:
                 return (token(tag),node(fields[0]),node(fields[1]))
             if tag in ('literal','read'):
                 return (token(fields[0]),)
+            if tag == 'convert':
+                return node(fields[1])
             if tag == 'call':
                 return Call(token(fields[0]),tuple(map(node,fields[1])))
             if tag == 'fold':
@@ -132,7 +135,7 @@ class Parser:
             name = fn['name']
             program = Program(bindings,list(map(node,fn['requires'])),list(map(node,fn['ensures'])),
                               node(fn['value']),fn['context'],groups,inputs,name,fn['params'],
-                              helpers if name=='main' else {},fn['types'],ir['records'])
+                              helpers if name=='main' else {},fn['types'],ir['records'],fn['returns'])
             if name=='main':
                 return program
             helpers[name] = program
@@ -209,7 +212,7 @@ def inspect_program(program, source):
                         if line.strip().startswith('// intent ')],
                 bindings=[[name, tree(node)] for name, node in program.bindings],
                 requires=list(map(tree, program.requires)), ensures=list(map(tree, program.ensures)),
-                returns='Int', value=tree(program.value))
+                returns=program.returns, value=tree(program.value))
 
 
 def rename(source, program, old, new):

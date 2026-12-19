@@ -122,15 +122,15 @@ General applications still need text and Boolean values, modules, dynamic collec
 Here brackets mean optional syntax, braces mean repetition, and quotes mark literal tokens. Identifiers use ASCII letters, digits and underscores and cannot start with a digit. Int literals contain at most 19 decimal digits and must fit in a signed 64-bit integer. Context strings occupy one line and have no escape syntax.
 
 ```ebnf
-file       = { record }, { helper }, main ;
+file       = { "domain", name }, { record }, { helper }, main ;
 record     = "record", name, "{", field, { ",", field }, "}" ;
 field      = name, ":", "Int" ;
 helper     = [ context ], "fn", name, "(", [ param, { ",", param } ], ")", body ;
-param      = name, ":", ("Int" | recordName) ;
+param      = name, ":", ("Int" | domainName | recordName) ;
 main       = [ context ], "fn", "main", "(", ")", body ;
 context    = "context", "{", entry, entry, entry, entry, "}" ;
 entry      = ("functionality" | "architecture" | "intent" | "business"), string ;
-body       = "->", "Int", "{", { binding }, { "requires", condition },
+body       = "->", ("Int" | domainName), "{", { binding }, { "requires", condition },
              { "ensures", condition }, "return", expr, "}" ;
 binding    = "input", name, "=", number | "let", name, "=", (expr | object | list)
            | "concurrent", "{", task, task, { task }, "}" ;
@@ -142,6 +142,7 @@ condition  = expr, ("==" | "!=" | "<" | "<=" | ">" | ">="), expr ;
 expr       = product, { ("+" | "-"), product } ;
 product    = atom, { ("*" | "/"), atom } ;
 atom       = number | name | name, ".", name | name, "[", index, "]" | "(", expr, ")"
+           | ("Int" | domainName), "(", expr, ")"
            | "min", "(", expr, ",", expr, ")" | "len", "(", name, ")"
            | "fold", "(", name, ",", expr, ",", name, ")"
            | name, "(", [ argument, { ",", argument } ], ")"
@@ -190,3 +191,20 @@ The default is a verified preview. Apply replaces only resolved return expressio
 ### Weak-contract audit
 
 Run `python3 tools/agent.py audit examples/functions.apl savings`. The tool checks the original, then tries zero, one, parameters and scalar locals as replacement results. A weak finding requires a verified alternative and a counterexample to equality with the original. The audit never edits the file. No-witness only means these probes did not expose a difference. A caller constraint can reject a mutant that a helper alone would permit. Unsupported or inconclusive checks remain unknown. Review the verdict in JSON, since a completed audit exits successfully even for weak contracts.
+
+## Nominal integer domains
+
+The [contribution example](../examples/domains/contribution.apl) distinguishes Cents from BasisPoints. Declare each with `domain Name` at the top of a file before records and functions. Construct a value explicitly with `Cents(500)`. Use `Int(rate)` to expose a raw integer at a deliberate conversion boundary.
+
+```sh
+build/aplc check examples/domains/contribution.apl
+build/aplc build examples/domains/contribution.apl -o build/contribution
+build/contribution 50000 1250
+```
+
+The result is 6,250 cents. Both amounts and basis points use checked signed 64-bit storage. A call passing a rate in the salary position fails with E033. Invalid or duplicate domain declarations use E034.
+
+- Helper parameters, results, locals, comparisons, addition, subtraction, minimum and conditional branches respect exact nominal types.
+- Scale a domain by an Int on either side of multiplication, or divide a domain by an Int. Operations combining unlike units require a deliberate conversion. Rewrapping a raw Int does not change scale or perform currency conversion.
+- CLI inputs, record fields, list items and folds remain Int. Construct domain values at the boundary. No decimal arithmetic, universal range constraints or automatic unit conversions are implied. Use contracts to state allowable ranges and rounding.
+- The native checker validates units before proof and code generation. Both engines then calculate on integers. The full IR retains conversion nodes and signatures. The Python interpreter erases conversions after checking.

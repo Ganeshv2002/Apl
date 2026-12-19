@@ -25,6 +25,10 @@ The [payroll example](examples/payroll.apl) computes a contribution of 500 cents
 
 This project is independent of the established APL array language.
 
+## Agent tooling
+
+See the [six development checkpoints](benchmarks/agent/phases.md) for reproducible comparisons. The [usage guide](docs/usage.md#persistent-proof-reuse) covers cross-process proof reuse, symbol context, atomic edits and contract audits. The [typed contribution example](examples/domains/contribution.apl) uses distinct integer domains for cents and basis points. A05 stays on its original language snapshot.
+
 ## Try the prototype
 
 Use Python 3.10+, a recent stable rustc, a linker and the system Z3 shared library (libz3-4 on Debian or Ubuntu). The Python CLI uses the native parser. It builds a temporary compiler once per process unless APL_COMPILER points to a trusted matching executable. Linux x86-64 is the tested target.
@@ -145,7 +149,7 @@ The reference interpreter evaluates independent expressions serially. Z3 verifie
 
 ## Typed helper functions
 
-[functions.apl](examples/functions.apl) defines two independent calculations and a cap. Declare each helper before its callers and finish with a parameterless main. Parameters accept Int or a declared record. Return values are Int. Recursion and forward references are rejected. Only main can introduce symbolic input defaults. The verifier checks every helper, including unused ones, for all admissible parameter values. Each caller must establish the callee's preconditions. A binding runs before its own function's requires clauses, so put calls that rely on those clauses in the return expression.
+[functions.apl](examples/functions.apl) defines two independent calculations and a cap. Declare each helper before its callers and finish with a parameterless main. Parameters accept Int, a declared domain or a record. Results can be Int or a declared domain. Recursion and forward references are rejected. Only main can introduce symbolic input defaults. The verifier checks every helper, including unused ones, for all admissible parameter values. Each caller must establish the callee's preconditions. A binding runs before its own function's requires clauses, so put calls that rely on those clauses in the return expression.
 
 Native context reports one entry per function and its direct calls. The Python interpreter supports calls and independent clean verification. The rename preview is limited to single-function files with scalar bindings.
 
@@ -176,4 +180,4 @@ Try `check`, then change the savings divisor from 20 to 25, save, and send `chec
 
 Keys contain the exact token sequence of each declaration, including signatures, defaults, contracts and expressions. Comments, whitespace and non-executable context are excluded. Every request parses the file and resolves calls in bodies, contracts and concurrent groups. The compiler checks dependencies first. A change propagates to all callers even if the helper's contract stayed the same. Unused declarations are verified too. Removing a referenced function is an error. Proof expansion is limited to 100,000 nodes per call expansion.
 
-The cache holds only the last successful revision in memory. Session errors include a diagnostic and leave earlier successful proofs intact unless you used clean. Inspect status before using a previously built executable. Restarting the process, one-shot commands and the Python verifier all start clean. The cache does not cover multiple files or incremental Rust code generation. See the [edit benchmark](benchmarks/incremental.md).
+The cache holds only the last successful revision in memory. Session errors include a diagnostic and leave earlier successful proofs intact unless you used clean. Inspect status before using a previously built executable. Ordinary one-shot commands, new sessions and the Python verifier start clean. Use the separate cached command to reuse proofs across restarts. The cache does not cover multiple files or incremental Rust code generation. See the [edit benchmark](benchmarks/incremental.md).

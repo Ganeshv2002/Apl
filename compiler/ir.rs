@@ -11,6 +11,7 @@ pub struct Program {
 
 pub struct Function {
     pub signature: String,
+    pub returns: String,
     pub tokens: Vec<String>,
     pub types: Vec<String>,
     pub params: Vec<(String,usize)>,
@@ -49,6 +50,7 @@ pub struct Int {
 }
 pub enum Kind {
     Literal(i64),
+    Convert(String,Box<Int>),
     Read(String),
     Binary(String,Box<Int>,Box<Int>),
     Select(Box<Predicate>,Box<Int>,Box<Int>),
@@ -63,6 +65,7 @@ impl Int {
     // Traverse in evaluation order. A fold's list is an immutable local.
     pub fn walk(&self, visit:&mut impl FnMut(&Int)) {
         match &self.kind {
+            Kind::Convert(_,value)=>value.walk(visit),
             Kind::Binary(_,a,b)=>{a.walk(visit);b.walk(visit);}
             Kind::Select(cond,a,b)=>{
                 cond.left.walk(visit);cond.right.walk(visit);a.walk(visit);b.walk(visit);
@@ -94,6 +97,7 @@ pub fn lower(src:&str,f:&Function,prior:&BTreeMap<String,Proof>)->Proof {
             let pos=e.pos;
             match &e.kind {
                 Kind::Literal(n)=>self.p.number(pos,*n),
+                Kind::Convert(_,value)=>self.expr(value),
                 Kind::Read(k)=>self.p.names[k],
                 Kind::Binary(op,a,b)=>{
                     let (x,y)=(self.expr(a),self.expr(b));

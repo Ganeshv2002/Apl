@@ -5,6 +5,14 @@ use std::collections::{BTreeMap,BTreeSet,HashSet};
 pub(super) fn parse(src: &str) -> Program {
     let mut parser=lexer(src);
     parser.advance();
+    while parser.token=="domain" {
+        parser.advance();
+        let name=parser.token;
+        if !identifier(name) || reserved(name) || !parser.domains.insert(name.to_owned()) {
+            fail(src,parser.offset,"E034","Invalid or duplicate domain");
+        }
+        parser.advance();
+    }
     while parser.token=="record" {parser.record();}
     let mut order=vec![];
     loop {
@@ -18,7 +26,7 @@ pub(super) fn parse(src: &str) -> Program {
 }
 
 fn lexer(src:&str)->Parser<'_> {
-    Parser{tokens:Vec::new(),src,offset:0,previous_end:0,token:"",names:HashSet::new(),
+    Parser{domains:BTreeSet::new(),tokens:Vec::new(),src,offset:0,previous_end:0,token:"",names:HashSet::new(),
                           records:BTreeMap::new(),objects:BTreeMap::new(),lists:BTreeMap::new(),functions:BTreeMap::new(),calls:BTreeSet::new()}
 }
 
@@ -68,6 +76,7 @@ fn reserved(name:&str) -> bool {
 }
 
 struct Parser<'a> {
+    domains:BTreeSet<String>,
     tokens:Vec<String>,
     functions:BTreeMap<String,Function>,
     records:BTreeMap<String,Vec<String>>,
@@ -114,7 +123,7 @@ impl<'a> Parser<'a> {
     fn record(&mut self) {
         self.take("record");
         let name=self.token;
-        if !identifier(name) || reserved(name) || self.records.contains_key(name) {
+        if !identifier(name) || reserved(name) || self.domains.contains(name) || self.records.contains_key(name) {
             fail(self.src,self.offset,"E027","Invalid or duplicate record");
         }
         self.advance();
@@ -222,6 +231,12 @@ impl<'a> Parser<'a> {
                 self.take(")");
                 Int::binary(pos,"min",x,y)
             }
+            s if self.token=="(" && (s=="Int" || self.domains.contains(s))=>{
+                self.take("(");
+                let value=self.expr(1,depth+1);
+                self.take(")");
+                Int{pos,kind:Kind::Convert(s.into(),Box::new(value))}
+            }
             s if identifier(s) && self.token=="("=>{
                 if !self.functions.contains_key(s) {
                     fail(self.src,pos,"E021","Helper must be declared earlier. Recursion is unsupported");
@@ -234,7 +249,7 @@ impl<'a> Parser<'a> {
                         let Some(kind)=self.functions[s].types.get(index).cloned() else {
                             fail(self.src,pos,"E022","Wrong argument count");
                         };
-                        if kind=="Int" {
+                        if kind=="Int" || self.domains.contains(kind.as_str()) {
                             args.push(self.expr(1,depth+1));
                         } else {
                             if self.objects.get(self.token)!=Some(&kind) {
@@ -336,7 +351,7 @@ impl<'a> Parser<'a> {
 
         self.take("fn");
         let symbol=self.token;
-        if !identifier(symbol) || (symbol!="main" && reserved(symbol)) || self.records.contains_key(symbol) || self.functions.contains_key(symbol) {
+        if !identifier(symbol) || (symbol!="main" && reserved(symbol)) || self.domains.contains(symbol) || self.records.contains_key(symbol) || self.functions.contains_key(symbol) {
             fail(self.src,self.offset,"E023","Invalid or duplicate function");
         }
         self.advance();
@@ -354,7 +369,7 @@ impl<'a> Parser<'a> {
                 self.take(":");
                 let kind=self.token;
                 types.push(kind.to_owned());
-                let keys=if kind=="Int" {vec![name.to_string()]} else {
+                let keys=if kind=="Int" || self.domains.contains(kind) {vec![name.to_string()]} else {
                     if !self.records.contains_key(kind) {fail(self.src,self.offset,"E027","Unknown parameter type");}
                     self.objects.insert(name.into(),kind.into());
                     self.layout(kind).iter().map(|field|format!("{name}.{field}")).collect()
@@ -367,7 +382,13 @@ impl<'a> Parser<'a> {
                 self.advance();
             }
         }
-        for token in [")","->","Int","{"] {self.take(token);}
+        self.take(")");
+        self.take("->");
+        if self.token!="Int" && !self.domains.contains(self.token) {
+            fail(self.src,self.offset,"E001","Expected a scalar return type");
+        }
+        let returns=self.advance().to_owned();
+        self.take("{");
         let signature=self.src[first..self.previous_end-1].trim_end().to_string();
         let mut groups=Vec::new();
         while matches!(self.token,"let"|"input"|"concurrent") {
@@ -460,7 +481,7 @@ impl<'a> Parser<'a> {
         self.take("}");
         self.functions.insert(symbol.into(),Function{
             tokens:std::mem::take(&mut self.tokens),
-            signature,params,types,groups,requires,ensures,result:expr,return_keyword,return_span,
+            signature,params,types,returns,groups,requires,ensures,result:expr,return_keyword,return_span,
             calls:std::mem::take(&mut self.calls),metadata:fields,start:first,end,
         });
         symbol.into()

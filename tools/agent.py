@@ -108,7 +108,9 @@ def audit(compiler,source,symbol):
     prefix=source[:offset]+b'ensures result '
     line=prefix.count(b'\n')+1
     column=len(prefix.rsplit(b'\n',1)[-1].decode())+1
-    probes=['0','1',*fn['params']]
+    ty=card['returns']
+    probes=['0','1'] if ty=='Int' else [ty+'(0)',ty+'(1)']
+    probes.extend(fn['params'])
     probes.extend(b[0] for group in fn['groups'] for b in group if '.' not in b[0])
     observations=[]
     for expr in dict.fromkeys(probes):
@@ -119,7 +121,7 @@ def audit(compiler,source,symbol):
             call(compiler,'check',mutant)
         except ValueError as error:
             detail=json.loads(str(error))
-            record['status']='rejected' if detail['code'] in ('E011','E012') else 'unknown'
+            record['status']='rejected' if detail['code'] in ('E011','E012','E033') else 'unknown'
             record['code']=detail['code']
             continue
         # Require a counterexample specifically at this added postcondition.

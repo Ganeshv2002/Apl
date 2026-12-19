@@ -5,6 +5,7 @@ mod ir;
 mod backend;
 mod cache;
 mod analysis;
+mod domains;
 mod invariants;
 use std::{collections::{BTreeSet,BTreeMap}, env, fs, io::{BufRead,Write}, process::{self, Command, Stdio}};
 

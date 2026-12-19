@@ -5,6 +5,7 @@ fn expr(e:&Int)->String {
     match &e.kind {
         Kind::Literal(n)=>format!("{n}i64"),
         Kind::Read(key)=>variable(key),
+        Kind::Convert(_,value)=>expr(value),
         Kind::Binary(op,a,b)=>{
             let (a,b)=(expr(a),expr(b));
             let method=match op.as_str() {

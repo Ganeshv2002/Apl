@@ -538,3 +538,39 @@ fn main() -> Int { return parallel(12) }"""
         self.assertEqual(audit(self.compiler,same,'main')['probes'][0]['status'],'equivalent')
         with self.assertRaises(ValueError):
             audit(self.compiler,same.replace(b'return 0',b'return 1'),'main')
+
+    def test_nominal_domains(self):
+        src=Path('examples/domains/contribution.apl').read_text()
+        program=Parser(src).program()
+        self.assertEqual(program.returns,'Cents')
+        self.assertEqual(run(program),500)
+        self.assertEqual(run(program,values=[50000,1250]),6250)
+        card=self.query('deps',src,'contribution')
+        self.assertEqual(card['parameters'],['Cents','BasisPoints'])
+        self.assertEqual(card['returns'],'Cents')
+        sp.run([self.compiler,'build',self.source,'-o',self.binary],check=True)
+        self.assertEqual(sp.check_output([self.binary,'50000','1250']),b'6250\n')
+        for old,new in [
+                ('Cents(salary), BasisPoints(percentage)','BasisPoints(percentage), Cents(salary)'),
+                ('pay >= Cents(0)','pay >= BasisPoints(0)'),
+                ('return pay * Int(rate)','return pay * rate'),
+                ('return pay * Int(rate) / 10000','return if pay == Cents(0) { pay } else { rate }'),
+                ('return pay * Int(rate) / 10000','return rate'),
+                ('Cents(salary)','Cents(BasisPoints(salary))'),
+                ('Cents(salary)','salary')]:
+            bad=src.replace(old,new)
+            self.assertEqual(json.loads(self.emit(bad).stderr)['code'],'E033')
+            with self.assertRaises(Error) as ctx:
+                Parser(bad).program()
+            self.assertEqual(ctx.exception.info['code'],'E033')
+
+    def test_domain_boundaries(self):
+        for body in ['let a = Cents(1) return a + Basis(1)',
+                     'let a = [Cents(1)] return a[0]',
+                     'let a = min(Cents(1), 1) return Int(a)',
+                     'concurrent { let a = Cents(1) let b = Basis(2) } return Int(a + b)']:
+            code='domain Cents domain Basis fn main() -> Int { '+body+' }'
+            self.assertEqual(json.loads(self.emit(code).stderr)['code'],'E033')
+        code='domain Cents fn main() -> Cents { return Cents(9223372036854775807) + Cents(1) }'
+        self.source.write_text(code)
+        self.assertEqual(json.loads(sp.run([self.compiler,'check',self.source],capture_output=True).stderr)['code'],'E008')
