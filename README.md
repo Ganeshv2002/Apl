@@ -1,31 +1,78 @@
 # APL · Agent Programming Language
 
-**APL** (pronounced *Apple*) is an experimental programming language for AI coding agents. It combines checked integer arithmetic, runtime contracts and structured tools for inspecting and editing code. Its native compiler translates APL to Rust and builds an executable with `rustc`.
+[![APL tests](https://github.com/Ganeshv2002/Apl/actions/workflows/test.yml/badge.svg)](https://github.com/Ganeshv2002/Apl/actions/workflows/test.yml)
 
-See [native verification](docs/native-verification.md) for specification views, proof goals, modular proofs and return-only edit gates.
+**Can an AI agent change a business rule without rediscovering its dependencies or silently changing who qualifies?**
+
+APL is an experimental language and Rust compiler for AI coding agents.
+It checks integer calculations, compares programs and finds examples where
+a specification permits more than one answer. The research goal is to
+reduce the cumulative time and tokens spent developing and maintaining
+large products per independently accepted change.
+
+[Try the demo](#try-the-demo) · [Language guide](docs/usage.md) · [Agent quickstart](docs/agent-quickstart.md) · [Proof commands](docs/native-verification.md) · [Contribute](CONTRIBUTING.md)
+
+## A passing test can miss a policy decision
 
 ```rust
-fn main() -> Int {
-    let pay = 10005
-    let rate = 500
-    let cap = 400
-
-    requires pay >= 0
-    requires rate >= 0
-    requires rate <= 10000
-    requires cap >= 0
-    ensures result >= 0
-    ensures result <= cap
-
-    return min(pay * rate / 10000, cap)
+fn fee() -> Int {
+    ensures result >= 41
+    ensures result <= 43
+    ensures result != 42
+    return 41
 }
 ```
 
-The [payroll example](examples/payroll.apl) computes a contribution of 500 cents and applies a 400-cent cap. Both the interpreter and the native executable print `400`.
+The compiler verifies the code. All four generated mutations fail.
+**Could an agent replace 41 with 43 and still satisfy every clause?**
 
-[Usage guide](docs/usage.md) · [Build the compiler](#apl-03-native-compiler) · [Latest benchmarks](benchmarks/verified.md) · [Read the plan](docs/PLAN.md)
+```console
+$ build/aplc unique examples/verification/ambiguous.apl fee
+{"status":"ambiguous","code":"E042","symbol":"fee","inputs":{},"actual":41,"alternative":43}
+```
 
-This project is independent of the established APL array language.
+Both answers work. The compiler replays them and gives a reviewer a
+specific decision to make. Only the policy owner knows which fee is right.
+
+## Try the demo
+
+On Linux x86-64 with Python 3.10+, stable Rust, a linker and the Z3 shared
+library (libz3-4 on Ubuntu), run this from the repository root:
+
+```sh
+python3 tools/demo.py
+```
+
+The demo builds a temporary compiler, finds the ambiguity, tightens a
+temporary copy of the rule and checks that the program's output stays the
+same. It runs locally without a model account. [Build and test instructions](CONTRIBUTING.md).
+
+## What happens on the next edit?
+
+| Question | Command |
+|---|---|
+| Which functions depend on this one? | `aplc deps FILE SYMBOL` |
+| What did the author promise? | `aplc spec FILE SYMBOL` |
+| Can two answers satisfy that promise? | `aplc unique FILE SYMBOL` |
+| Did the edit change accepted inputs, defaults or results? | `aplc impact OLD NEW --brief` |
+| What survived mutation testing? | `aplc mutation-summary FILE SYMBOL` |
+
+## Evidence and limits
+
+- [Four consecutive edits](benchmarks/maintenance) took 2.62 s with the
+  earlier CLI and 0.49 s with native comparison and brief output. Response
+  tokens fell from 2,743 to 982 on this synthetic workload.
+- [A checkout rule in four languages](https://github.com/Ganeshv2002/Apl/tree/d24e5d4695ced6ff6cf120857040ec5036efaf7f/benchmarks/checkout)
+  passed 212 checks per implementation. Python had the shortest source
+  and APL had the slowest edit-to-first-output time.
+- [Earlier live agent trials](benchmarks/enterprise/results.md) missed
+  both efficiency targets. Local tool savings do not establish a lower
+  total cost per accepted change.
+
+APL handles bounded calculations today. Use a host application for network
+I/O, storage and dynamic collections. A proof covers the written rules and
+relies on the frontend, solver and Rust backend. APL (pronounced *Apple*)
+is independent of the established APL array language.
 
 ## Agent tooling
 

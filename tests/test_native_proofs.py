@@ -201,3 +201,42 @@ class NativeProofs(unittest.TestCase):
         brief = self.query('mutation-summary',truncated)
         self.assertFalse(brief['gate'])
         self.assertTrue(brief['reports'][0]['truncated'])
+
+    def test_result_gap_outside_mutations(self):
+        src = Path('examples/verification/ambiguous.apl').read_text()
+        self.assertTrue(self.query('mutation-gate',src,'fee')['gate'])
+        report = self.query('unique',src,'fee',fail=True)
+        self.assertEqual(report,dict(status='ambiguous',code='E042',symbol='fee',
+                                    inputs={},actual=41,alternative=43))
+        fixed = src.replace('result <= 43','result <= 41')
+        self.assertEqual(self.query('unique',fixed,'fee')['status'],'unique')
+        self.assertEqual(self.query('unique',src.replace('return 41','return 42'),'fee',
+                                    fail=True)['code'],'E012')
+
+    def test_result_uniqueness_at_shared_inputs(self):
+        src = Path('examples/functions.apl').read_text()
+        gap = self.query('unique',src,'savings',fail=True)
+        self.assertEqual(gap['actual'],gap['inputs']['pay']//20)
+        self.assertGreaterEqual(gap['alternative'],0)
+        self.assertNotEqual(gap['actual'],gap['alternative'])
+        for file,name in [('invoice','due'),('batch','main'),('domains/contribution','contribution')]:
+            source = Path('examples/'+file+'.apl').read_text()
+            self.assertEqual(self.query('unique',source,name)['status'],'unique')
+        exact = 'fn main() -> Int { input x = 1 let y = min(x,9) ensures result >= y ensures result <= y return y }'
+        self.assertEqual(self.query('unique',exact,'main')['status'],'unique')
+        self.assertEqual(self.query('unique',exact,'missing',fail=True)['code'],'E031')
+
+    def test_unique_restricts_tags_and_replays_candidates(self):
+        src = Path('examples/workflow/status.apl').read_text()
+        gap = self.query('unique',src,'eligibility',fail=True)
+        self.assertIn(gap['alternative'],range(3))
+        self.assertNotEqual(gap['actual'],gap['alternative'])
+        src = 'fn main() -> Int { ensures result >= 0 ensures result <= 1 ensures 1 / result == 1 return 1 }'
+        # A solver may consider the totalized 1/0 satisfiable. Invalid
+        # candidates must never appear as real ambiguities.
+        self.path.write_text(src)
+        result = sp.run([self.compiler,'unique',self.path,'main'],capture_output=True,text=True)
+        if result.returncode:
+            self.assertEqual(json.loads(result.stderr)['code'],'E018')
+        else:
+            self.assertEqual(json.loads(result.stdout)['status'],'unique')

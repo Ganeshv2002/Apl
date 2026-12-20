@@ -167,13 +167,16 @@ private database to clear all notes.
 ## Impact analysis before an edit
 
 ```sh
-python3 tools/impact.py examples/impact/payroll.apl examples/impact/raise-cap.json
+build/aplc impact original.apl edited.apl --brief
+python3 tools/impact.py --brief examples/impact/payroll.apl examples/impact/raise-cap.json
 python3 tools/impact.py examples/impact/payroll.apl examples/impact/refactor-cap.json
 ```
 
 The patch uses the `tools/agent.py edit` format, and the file on disk does not change.
 
-For each changed function and every transitive caller, the tool places the old version beside the new one. It adds a probe asserting that both return the same result under both versions' `requires` clauses, and the compiler's verifier either proves the probe or returns a witness input. The report gives old and new outputs at that witness, including for `main`.
+The native command takes two complete source files. It parses each once, compares the sets of accepted inputs in both directions and checks equality on matching domains. It also evaluates each main with its own defaults. Changed calculations include concrete old and new outputs. A domain witness shows an input added or removed, even if every common input still gives the same answer. The first witness does not enumerate every possible difference.
+
+Use the Python command for patch JSON, project imports and replay of sibling case files. It delegates the comparisons to the compiler. A supplied patch revision must match the source. Both interfaces accept `--brief` to replace the unaffected symbol list with a count. A completed report exits successfully even if the proposed edit fails verification. Review `baseline_proof`, `proof`, `behaviour`, changed effects and case failures before accepting a change.
 
 The report also includes:
 
@@ -185,4 +188,4 @@ The report also includes:
 
 A change that a caller masks, for example by never passing the affected inputs, is reported as unchanged above that caller.
 
-**Limits.** Postconditions are dropped inside the comparison, because callers expand helper bodies. A renamed parameter is reported as `signature-changed`, and its callers are still compared. `main` is compared only when all its inputs are integers. Requirements written only as prose are reported, never checked. Write them as contracts to make them checkable.
+**Limits.** If verification fails, the compiler retains the failure and may compare the underlying calculations after omitting postconditions. An unchanged calculation never cancels a failed proof. Signature changes require review. A failed comparison is unknown. The Python wrapper can report concrete sampled differences, but never uses sampling to prove equality. Requirement prose remains unverified.

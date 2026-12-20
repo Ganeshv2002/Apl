@@ -224,3 +224,40 @@ modes agreed on gate decisions and counts. The 87.4% token saving compares
 the current modes and only measures CLI output. These queries include both
 a single helper and its whole program. Reproduce with tiktoken 0.14.0 and
 `python3 benchmarks/verification/typed.py build/v4 build/aplc`.
+
+## Can the specification determine the answer?
+
+```sh
+build/aplc mutation-summary examples/verification/ambiguous.apl fee
+build/aplc unique examples/verification/ambiguous.apl fee
+build/aplc unique examples/invoice.apl due
+```
+
+The fee returns 41 and its clauses permit 41 or 43. Constants zero and
+one and the neighboring values 40 and 42 all fail. This passes the finite
+mutation gate. The second command exits 1 with E042, reporting 41 and 43
+for the same inputs. The invoice rule uniquely determines its result.
+
+The compiler first verifies the complete original program. For the chosen
+function it binds a fresh i64 to the postconditions at the same inputs,
+restricts error results to valid tag ordinals and asks whether a different
+result is possible. Every reported ambiguity is checked again by evaluating
+the original proof DAG twice, once with the proposed result substituted in
+the clauses. The JSON includes the input values and both results. The
+symbolic approximation can include undefined arithmetic or invalid nested
+calls for an alternate result. Failed replay, solver timeout or budget
+exhaustion is inconclusive and exits nonzero. No proof cache is updated.
+
+A unique result is relative to the declared input domain, current local
+bindings and helper definitions. An exact restatement of a wrong rule can
+be unique. Keep independent business examples. This opt-in check does
+not impose exact specifications on functions that intentionally allow
+multiple outputs.
+
+[Seven timed trials](../benchmarks/verification/unique.json) after warmup
+on the same local Linux setup gave median uniqueness checks of 9.94 ms
+for the fee, 26.87 ms for savings and 26.35 ms for invoice.due. Output
+was 27, 30 and 9 o200k_base tokens. Results include ordinary verification.
+Run `python3 benchmarks/verification/unique.py build/preunique build/aplc`
+with the prior binary built at 1ed80b5. The checks answer different
+questions, so a time difference between them is not an optimization claim.
