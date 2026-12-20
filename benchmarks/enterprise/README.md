@@ -47,3 +47,9 @@ calculation. The summary reduced 168 response tokens to 28, but retrieval
 increased from 5.633 ms to 52.338 ms including Python startup and native
 revision validation. This is lossy and excludes the cost of creating the
 note. It remains opt-in. See [samples](notes.jsonl).
+
+## Live B01–B07
+
+See the [results, design limits and reproduction instructions](results.md).
+All three arms passed 26 changes each. The 30% token and 20% time savings
+targets against enhanced Rust were missed.
