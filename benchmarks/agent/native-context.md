@@ -36,3 +36,9 @@ effects, graph defaults and raw file revisions against the originals.
 The new form omits repeated fields and the already known single-file
 location. It uses the edit tool's revision convention. Existing numeric
 levels are unchanged (final L2 median 1.805 ms, 1,156 tokens).
+
+The final rerun of the original Python comparison still took 49.695 ms
+median at L2 versus 41.739 ms for Claude. The original Python entry point
+retains interpreter and import overhead. Use the native command to realize
+the latency reduction. The proof workload again passed all 12 repetitions
+per edit type, including exact invalidation assertions.
