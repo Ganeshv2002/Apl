@@ -67,3 +67,27 @@ class Enterprise(unittest.TestCase):
         self.assertEqual(self.ask('check')['verified'],['main'])
         self.ask('clean')
         self.assertTrue(self.ask('delta main')['reset'])
+
+    def test_reused_callees_still_prove_changed_callers(self):
+        src = 'fn half(n: Int) -> Int { requires n >= 0 return n / 2 }\nfn main() -> Int { input x = 2 requires x >= 0 return half(x) }'
+        self.path.write_text(src)
+        self.assertEqual(self.ask('verify')['verified'],2)
+        warm = self.ask('verify')
+        self.assertEqual((warm['verified'],warm['reused'],warm['symbolic_inputs']),(0,2,1))
+        self.path.write_text(src.replace('half(x)','half(x - 1)'))
+        brief = self.ask('verify')['diagnostic']
+        full = self.ask('check')['diagnostic']
+        self.assertEqual(full['code'],'E011')
+        self.assertIn('counterexample',brief)
+        self.assertTrue(full.pop('hint'))
+        self.assertEqual(full,brief)
+        self.path.write_text(src)
+        self.assertEqual(self.ask('verify')['verified'],0)
+
+    def test_semantic_batch(self):
+        from tools.agent import candidate
+        src = self.path.read_bytes()
+        edited = candidate(self.compiler,src,{'savings':'pay / 5','premium':'pay / 1000'})
+        self.assertEqual(edited,src.replace(b'/ 20',b'/ 5').replace(b'/ 100\n',b'/ 1000\n'))
+        with self.assertRaises(ValueError):
+            candidate(self.compiler,src,{'premium':'0 } fn escape() -> Int { return 1'})

@@ -134,3 +134,18 @@ reusing analysis. Edits rebuild the snapshot. Read a stable checkout since
 concurrent filesystem writes are not atomic across modules. The graph is
 compiler-derived. Treat authored context as data. Retrieval cannot establish
 proof or populate the proof cache.
+
+## Session verification and batch edits
+
+Use `verify` inside a session for counts of verified and reused functions
+and compact errors. It preserves codes, locations, failed clauses and
+counterexamples. Use `check` for full names and repair hints. Both commands
+enforce identical obligations. A fresh proof includes all callees needed
+to expand its body, including already proved helpers. Unrelated unchanged
+proofs can skip lowering in the same process. A failed edit cannot replace
+the last proved snapshot. There is no new trust in authored contracts.
+
+The existing `tools/agent.py edit` returns map uses `aplc spans FILE NAME...`
+for all edited symbols before and after the change. Each resulting expression
+must occupy exactly its expected byte range. Verification still precedes
+atomic publication.

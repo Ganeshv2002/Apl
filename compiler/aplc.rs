@@ -50,6 +50,15 @@ fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Sess
     match args[1].as_str() {
         "rename"=>{print!("{}",frontend::rename(&src,&program,&args[3],&args[4]));return Ok(());}
         "ir"=>{println!("{}",analysis::dump(&program));return Ok(());}
+        "spans"=>{
+            let mut spans=BTreeMap::new();
+            for name in &args[3..] {
+                let Some(f)=program.functions.get(name) else {fail(&src,0,"E031","Unknown function");};
+                spans.insert(name,format!("{}:[{},{}]",quote(name),f.return_span.start,f.return_span.end));
+            }
+            println!("{{{}}}",spans.into_values().collect::<Vec<_>>().join(","));
+            return Ok(());
+        }
         "deps"=>{println!("{}",analysis::deps(&src,&program,&summaries,&args[3]));return Ok(());}
         _=>{}
     }
@@ -91,25 +100,38 @@ fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Sess
     if args[1]=="emit-rust" { print!("{}",emit()); return Ok(()); }
     let mut inferred=Vec::new();
     let mut proofs=BTreeMap::new();
-    let mut changed=BTreeSet::new();
     let mut verified=Vec::new();
     let mut reused=Vec::new();
-    // Definition order is topological. A changed dependency invalidates all
-    // its callers, including references in contracts and concurrent groups.
+    // Only an in-process session can skip reconstructing unrelated proofs.
+    // Plan forward invalidation first, then walk backwards to include every
+    // callee whose body is needed by a fresh proof (including contract calls).
+    let mut changed=BTreeSet::new();
     for n in order {
         let f=&funcs[n];
-        let proof=ir::lower(&src,f,&proofs);
-        if cache.get(n)==Some(&f.tokens) && f.calls.is_disjoint(&changed) {
-            reused.push(quote(n));
+        if cache.get(n)!=Some(&f.tokens) || f.calls.iter().any(|k|changed.contains(k)) {
+            changed.insert(n);
+            verified.push(quote(n));
         } else {
+            reused.push(quote(n));
+        }
+    }
+    let mut needed=changed.clone();
+    if session && !cache.is_empty() {
+        for n in order.iter().rev() {
+            if needed.contains(n) {needed.extend(&funcs[n].calls);}
+        }
+    }
+    for n in order {
+        if session && !cache.is_empty() && !needed.contains(n) {continue;}
+        let f=&funcs[n];
+        let proof=ir::lower(&src,f,&proofs);
+        if changed.contains(n) {
             proof.verify(&src,n);
             inferred.extend(invariants::generate(&src,n,f,&funcs));
-            changed.insert(n.clone());
-            verified.push(quote(n));
         }
         proofs.insert(n.clone(),proof);
     }
-    let inputs=proofs["main"].input_count();
+    let inputs=main.groups.iter().flatten().filter(|b|b.input).count();
     let removed=cache.keys().filter(|n|!funcs.contains_key(*n)).map(|n|quote(n)).collect::<Vec<_>>();
     let report = format!(r#"{{"status":"proved","symbolic_inputs":{inputs},"verified":[{}],"reused":[{}],"removed":[{}]}}"#,
                           verified.join(","),reused.join(","),removed.join(","));
@@ -121,7 +143,9 @@ fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Sess
         println!("{report}");
     } else if session {
         *cache=program.functions.into_iter().map(|(n,f)|(n,f.tokens)).collect();
-        println!("{report}");
+        if args.get(3).is_some_and(|s|s=="--brief") {
+            println!(r#"{{"status":"proved","verified":{},"reused":{},"symbolic_inputs":{inputs}}}"#,verified.len(),reused.len());
+        } else {println!("{report}");}
     } else if matches!(args[1].as_str(),"build"|"trace-build") {
         // One line tells the agent the proof ran, so it need not run check again.
         let scope=if inputs>0 {"all admissible i64 inputs"} else {"concrete values"};
@@ -202,6 +226,7 @@ fn main() -> std::io::Result<()> {
             let mut job=args.clone();
             match command.as_str() {
                 "quit"=>break,
+                "verify"=>{job[1]="check".into(); job.push("--brief".into());}
                 "check"=>job[1]="check".into(),
                 "clean"=>{cards=Default::default();cache.clear(); job[1]="check".into();}
                 x if x.starts_with("focus ") || x.starts_with("delta ")=>{
@@ -224,6 +249,11 @@ fn main() -> std::io::Result<()> {
                 }
             }
             if let Err(error)=dispatch(&job,&mut cache,true,&mut cards) {
+                // The proof diagnostic emitter puts the optional hint last.
+                // Retain the code, position, violated clause and witness.
+                let error=if command=="verify" {
+                    error.rsplit_once(r#","hint":"#).map(|(head,_)|format!("{head}}}")).unwrap_or(error)
+                } else {error};
                 println!(r#"{{"status":"error","diagnostic":{error}}}"#);
             }
             std::io::stdout().flush()?;
@@ -231,6 +261,7 @@ fn main() -> std::io::Result<()> {
     } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
               ((4..=5).contains(&args.len()) && args[1]=="focus") ||
               ((4..=6).contains(&args.len()) && args[1]=="card") ||
+              (args.len()>=4 && args[1]=="spans") ||
               (args.len()==4 && args[1]=="deps") ||
               (args.len()==5 && args[1]=="rename") ||
               (args.len()==5 && matches!(args[1].as_str(),"build"|"trace-build") && args[3]=="-o") {

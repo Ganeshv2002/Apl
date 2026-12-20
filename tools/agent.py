@@ -41,11 +41,11 @@ def candidate(compiler,source,changes):
     if not isinstance(changes,dict) or not changes:
         raise ValueError('Expected nonempty symbol-to-expression map')
     patches=[]
+    original=call(compiler,'spans',source,*changes)
     for name,expression in changes.items():
         if not isinstance(expression,str) or not expression.strip():
             raise ValueError('Replacement expression required')
-        data=call(compiler,'deps',source,name)
-        start,end=data['return_bytes']
+        start,end=original[name]
         patches.append((start,end,name,expression.strip().encode()))
     result=bytearray()
     cursor=0
@@ -59,8 +59,9 @@ def candidate(compiler,source,changes):
         cursor=end
     result.extend(source[cursor:])
     updated=bytes(result)
+    actual=call(compiler,'spans',updated,*changes)
     for name,span in spans.items():
-        if call(compiler,'deps',updated,name)['return_bytes']!=span:
+        if actual[name]!=span:
             raise ValueError('Replacement escaped the return expression')
     return updated
 

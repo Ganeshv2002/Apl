@@ -23,3 +23,18 @@ indexed selection, one shared revision and changed-card responses.
 The probe also requires three same-width changes to reach the consumer
 as single-card updates. Warm times exclude startup and initial indexing.
 These are response measurements only. See [samples](context.jsonl).
+
+## P1 verification and edits
+
+Save the P0 binary at build/p0 and the current one at build/aplc.
+Run proofs.py then edits.py from this directory's path at the repository
+root, passing both paths in that order. The first interleaves 16 measured
+session edits following two warmups on 2,503 functions. Both builds
+rechecked fee, bill and main and produced identical check reports.
+Median latency fell from 10.945 to 9.375 ms with overlapping sample ranges.
+A concrete divide by zero still failed with E007. The separate symbolic
+divide-by-zero probe reduced the error from 71 to 40 response tokens by
+omitting the hint and retaining the witness. Eight verified return spans
+before and after a batch took 36.470 ms individually versus 5.293 ms
+batched over ten alternating trials. This timing excludes proving and
+publishing the edit. See [samples](verification.jsonl).
