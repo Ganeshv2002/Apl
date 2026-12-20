@@ -38,6 +38,8 @@ impl Drop for Solver {
 
 #[derive(Clone)]
 enum Op {
+    // Only constructed for a modular proof, never for code generation.
+    Fresh, Assume(String,usize,usize),
     Literal(i64), Input(String,i64), Result,
     Branch(String,usize,usize), Otherwise, Choose(usize,usize),
     // Contract text and callee name are carried so diagnostics can name the
@@ -45,9 +47,10 @@ enum Op {
     CallRequires(String,usize,usize,String,String),
     Math(String,usize,usize), Guard(String,usize,usize,bool,String),
 }
-#[derive(Default)]
+#[derive(Default,Clone)]
 pub struct Proof {
     nodes:Vec<(usize,Op)>,
+    summary:bool,
     derived:std::collections::HashSet<usize>,
     pub names:HashMap<String,usize>,
     post_start:usize,
@@ -93,8 +96,11 @@ impl Proof {
         }
         let mut map=vec![0;helper.nodes.len()];
         let mut params=args.iter();
-        for i in (0..helper.post_start).chain(helper.post_end..helper.nodes.len()) {
+        let tail=if helper.summary {helper.post_start..helper.post_end} else {helper.post_end..helper.nodes.len()};
+        for i in (0..helper.post_start).chain(tail) {
             map[i]=match &helper.nodes[i].1 {
+                Op::Result if helper.summary=>self.push(pos,Op::Fresh),
+                Op::Guard(op,a,b,true,_) if helper.summary=>self.push(pos,Op::Assume(op.clone(),map[*a],map[*b])),
                 Op::Input(..)=>*params.next().unwrap(),
                 Op::Literal(n)=>self.number(pos,*n),
                 Op::Branch(op,a,b)=>self.branch(pos,op,map[*a],map[*b]),
@@ -129,6 +135,7 @@ impl Proof {
         for i in self.order() {
             let (pos,op)=&self.nodes[i];
             v[i]=match op {
+                Op::Fresh|Op::Assume(..)=>unreachable!("abstract facts are symbolic only"),
                 Op::Branch(k,a,b)=>{
                     let (x,y)=(v[*a],v[*b]);
                     let condition=match k.as_str() {
@@ -176,7 +183,7 @@ impl Proof {
         }
         if inputs!=0 {self.symbolic(src,symbol);}
     }
-    fn symbolic(&self,src:&str,symbol:&str) {
+    pub(super) fn symbolic(&self,src:&str,symbol:&str) {
         let helper=symbol!="main";
         let solver=Solver::new();
         let mut script=String::from("(set-option :timeout 3000)\n(define-fun safe ((n Int)) Bool (and (<= (- 9223372036854775808) n) (<= n 9223372036854775807)))\n");
@@ -194,6 +201,21 @@ impl Proof {
             let mut obligations:Vec<(String,&str,&str)>=Vec::new();
             let term=match op {
                 Op::Input(..)=>continue,
+                Op::Fresh=>{
+                    script.push_str(&format!("(declare-const t{i} Int)(assert (safe t{i}))\n"));
+                    continue;
+                }
+                Op::Assume(k,a,b)=>{
+                    let cmp=match k.as_str() {"=="=>"=","!="=>"distinct",x=>x};
+                    let mut fact=format!("({cmp} t{a} t{b})");
+                    // Facts from an unexecuted call cannot constrain another path.
+                    for &(test,positive) in path.iter().rev() {
+                        let cond=if positive {format!("p{test}")} else {format!("(not p{test})")};
+                        fact=format!("(=> {cond} {fact})");
+                    }
+                    script.push_str(&format!("(assert {fact})\n"));
+                    continue;
+                }
                 Op::Branch(k,a,b)=>{
                     let cmp=match k.as_str() {"=="=>"=","!="=>"distinct",x=>x};
                     script.push_str(&format!("(define-fun p{i} () Bool ({cmp} t{a} t{b}))\n"));
@@ -308,3 +330,6 @@ fn diagnose(symbol:&str,src:&str,pos:usize,code:&str,message:&str,violated:&str,
     out.push_str(&format!(r#","hint":{}}}"#,quote(hint)));
     super::reject(out)
 }
+
+
+include!("proof_views.rs");

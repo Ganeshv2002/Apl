@@ -2,6 +2,8 @@
 
 **APL** (pronounced *Apple*) is an experimental programming language for AI coding agents. It combines checked integer arithmetic, runtime contracts and structured tools for inspecting and editing code. Its native compiler translates APL to Rust and builds an executable with `rustc`.
 
+See [native verification](docs/native-verification.md) for specification views, proof goals, modular proofs and return-only edit gates.
+
 ```rust
 fn main() -> Int {
     let pay = 10005

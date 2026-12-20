@@ -1,5 +1,6 @@
 // Native build path for APL's integer grammar. apl.py is the reference interpreter.
 mod proof;
+mod verification;
 mod frontend;
 mod ir;
 mod backend;
@@ -48,6 +49,9 @@ fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Sess
     let program=frontend::parse(&src);
     let summaries=analysis::analyze(&src,&program);
     match args[1].as_str() {
+        "spec"|"goals"|"modular"|"preserve"|"equivalent"=>{
+            return verification::command(args,&src,&program,&summaries);
+        }
         "rename"=>{print!("{}",frontend::rename(&src,&program,&args[3],&args[4]));return Ok(());}
         "ir"=>{println!("{}",analysis::dump(&program));return Ok(());}
         "spans"=>{
@@ -259,6 +263,8 @@ fn main() -> std::io::Result<()> {
             std::io::stdout().flush()?;
         }
     } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
+              (args.len()==3 && matches!(args[1].as_str(),"goals"|"modular"|"spec")) ||
+              (args.len()==4 && matches!(args[1].as_str(),"spec"|"equivalent"|"preserve")) ||
               ((4..=5).contains(&args.len()) && args[1]=="focus") ||
               ((4..=6).contains(&args.len()) && args[1]=="card") ||
               (args.len()>=4 && args[1]=="spans") ||
@@ -270,7 +276,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc spec FILE [SYMBOL] | aplc goals|modular FILE | aplc preserve|equivalent OLD NEW | aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())
