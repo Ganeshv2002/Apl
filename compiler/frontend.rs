@@ -3,21 +3,44 @@ use super::{fail,quote,ir::*};
 use std::collections::{BTreeMap,BTreeSet,HashSet};
 
 pub(super) fn parse(src: &str) -> Program {
+    parse_project(src, &[])
+}
+
+// A file boundary must fall between whole declarations. The project loader
+// supplies byte offsets in source order. Single-file callers have no cuts.
+pub(super) fn parse_project(src:&str, cuts:&[usize]) -> Program {
+    let boundary = |start:usize, end:usize| {
+        if cuts.get(cuts.partition_point(|&at|at<=start)).is_some_and(|&at|at<end) {
+            fail(src,start,"E001","Declaration crosses module boundary");
+        }
+    };
     let mut parser=lexer(src);
     parser.advance();
     while parser.token=="domain" {
+        let start=parser.offset;
         parser.advance();
         let name=parser.token;
         if !identifier(name) || reserved(name) || !parser.domains.insert(name.to_owned()) {
             fail(src,parser.offset,"E034","Invalid or duplicate domain");
         }
         parser.advance();
+        boundary(start,parser.previous_end);
     }
-    while parser.token=="error" {parser.error_type();}
-    while parser.token=="record" {parser.record();}
+    while parser.token=="error" {
+        let start=parser.offset;
+        parser.error_type();
+        boundary(start,parser.previous_end);
+    }
+    while parser.token=="record" {
+        let start=parser.offset;
+        parser.record();
+        boundary(start,parser.previous_end);
+    }
     let mut order=vec![];
     loop {
+        let start=parser.offset;
         let name=parser.function();
+        boundary(start,parser.previous_end);
         let done=name=="main";
         order.push(name);
         if done {break;}

@@ -4,7 +4,7 @@ use std::{env,fs,io::{self,Write},os::unix::fs::{DirBuilderExt,MetadataExt,OpenO
           path::{Path,PathBuf},process::{Command,Stdio}};
 use super::{Cache,ir::Program};
 
-fn digest(bytes:&[u8])->io::Result<String>{
+pub(super) fn digest(bytes:&[u8])->io::Result<String>{
     let mut child=Command::new("/usr/bin/sha256sum").stdin(Stdio::piped())
         .stdout(Stdio::piped()).spawn()?;
     child.stdin.take().unwrap().write_all(bytes)?;

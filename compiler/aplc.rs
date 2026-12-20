@@ -4,6 +4,7 @@ mod frontend;
 mod ir;
 mod backend;
 mod cache;
+mod card;
 mod analysis;
 mod domains;
 mod invariants;
@@ -27,7 +28,9 @@ fn quote(s:&str) -> String {
     for c in s.chars() {
         match c {
             '"' | '\\' => {out.push('\\'); out.push(c);}
-            c if c<' ' => out.push_str(&format!("\\u{:04x}",c as u32)),
+            '\n'=>out.push_str("\\n"), '\r'=>out.push_str("\\r"), '\t'=>out.push_str("\\t"),
+            '\x08'=>out.push_str("\\b"), '\x0c'=>out.push_str("\\f"),
+            c if c<' '  => out.push_str(&format!("\\u{:04x}",c as u32)),
             _ => out.push(c),
         }
     }
@@ -39,13 +42,23 @@ fn quote(s:&str) -> String {
 // fixes compiler, solver, and options for its lifetime. Keys use exact tokens.
 type Cache = BTreeMap<String,Vec<String>>;
 
-fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()> {
+fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Session) -> std::io::Result<()> {
+    if matches!(args[1].as_str(),"card"|"focus"|"delta") {return cards.lookup(args);}
     let src = fs::read_to_string(&args[2])?;
     let program=frontend::parse(&src);
     let summaries=analysis::analyze(&src,&program);
     match args[1].as_str() {
         "rename"=>{print!("{}",frontend::rename(&src,&program,&args[3],&args[4]));return Ok(());}
         "ir"=>{println!("{}",analysis::dump(&program));return Ok(());}
+        "spans"=>{
+            let mut spans=BTreeMap::new();
+            for name in &args[3..] {
+                let Some(f)=program.functions.get(name) else {fail(&src,0,"E031","Unknown function");};
+                spans.insert(name,format!("{}:[{},{}]",quote(name),f.return_span.start,f.return_span.end));
+            }
+            println!("{{{}}}",spans.into_values().collect::<Vec<_>>().join(","));
+            return Ok(());
+        }
         "deps"=>{println!("{}",analysis::deps(&src,&program,&summaries,&args[3]));return Ok(());}
         _=>{}
     }
@@ -87,25 +100,38 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     if args[1]=="emit-rust" { print!("{}",emit()); return Ok(()); }
     let mut inferred=Vec::new();
     let mut proofs=BTreeMap::new();
-    let mut changed=BTreeSet::new();
     let mut verified=Vec::new();
     let mut reused=Vec::new();
-    // Definition order is topological. A changed dependency invalidates all
-    // its callers, including references in contracts and concurrent groups.
+    // Only an in-process session can skip reconstructing unrelated proofs.
+    // Plan forward invalidation first, then walk backwards to include every
+    // callee whose body is needed by a fresh proof (including contract calls).
+    let mut changed=BTreeSet::new();
     for n in order {
         let f=&funcs[n];
-        let proof=ir::lower(&src,f,&proofs);
-        if cache.get(n)==Some(&f.tokens) && f.calls.is_disjoint(&changed) {
-            reused.push(quote(n));
+        if cache.get(n)!=Some(&f.tokens) || f.calls.iter().any(|k|changed.contains(k)) {
+            changed.insert(n);
+            verified.push(quote(n));
         } else {
+            reused.push(quote(n));
+        }
+    }
+    let mut needed=changed.clone();
+    if session && !cache.is_empty() {
+        for n in order.iter().rev() {
+            if needed.contains(n) {needed.extend(&funcs[n].calls);}
+        }
+    }
+    for n in order {
+        if session && !cache.is_empty() && !needed.contains(n) {continue;}
+        let f=&funcs[n];
+        let proof=ir::lower(&src,f,&proofs);
+        if changed.contains(n) {
             proof.verify(&src,n);
             inferred.extend(invariants::generate(&src,n,f,&funcs));
-            changed.insert(n.clone());
-            verified.push(quote(n));
         }
         proofs.insert(n.clone(),proof);
     }
-    let inputs=proofs["main"].input_count();
+    let inputs=main.groups.iter().flatten().filter(|b|b.input).count();
     let removed=cache.keys().filter(|n|!funcs.contains_key(*n)).map(|n|quote(n)).collect::<Vec<_>>();
     let report = format!(r#"{{"status":"proved","symbolic_inputs":{inputs},"verified":[{}],"reused":[{}],"removed":[{}]}}"#,
                           verified.join(","),reused.join(","),removed.join(","));
@@ -117,7 +143,9 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
         println!("{report}");
     } else if session {
         *cache=program.functions.into_iter().map(|(n,f)|(n,f.tokens)).collect();
-        println!("{report}");
+        if args.get(3).is_some_and(|s|s=="--brief") {
+            println!(r#"{{"status":"proved","verified":{},"reused":{},"symbolic_inputs":{inputs}}}"#,verified.len(),reused.len());
+        } else {println!("{report}");}
     } else if matches!(args[1].as_str(),"build"|"trace-build") {
         // One line tells the agent the proof ran, so it need not run check again.
         let scope=if inputs>0 {"all admissible i64 inputs"} else {"concrete values"};
@@ -142,8 +170,8 @@ fn compile(args:&[String],src:&str,rust:&str) -> std::io::Result<()> {
     sent
 }
 
-fn dispatch(args:&[String],cache:&mut Cache,session:bool) -> Result<(),String> {
-    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||request(args,cache,session)));
+fn dispatch(args:&[String],cache:&mut Cache,session:bool, cards:&mut card::Session) -> Result<(),String> {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||request(args,cache,session,cards)));
     match result {
         Ok(Ok(()))=>Ok(()),
         Ok(Err(e))=>Err(format!(r#"{{"code":"E009","message":{}}}"#,quote(&e.to_string()))),
@@ -184,6 +212,7 @@ fn help(topic:Option<&str>) -> Result<String,String> {
 fn main() -> std::io::Result<()> {
     let args:Vec<_>=env::args().collect();
     let mut cache=Cache::new();
+    let mut cards=card::Session::default();
     if args.len()>=2 && args.len()<=3 && args[1]=="help" {
         match help(args.get(2).map(String::as_str)) {
             Ok(text)=>print!("{text}"),
@@ -197,8 +226,18 @@ fn main() -> std::io::Result<()> {
             let mut job=args.clone();
             match command.as_str() {
                 "quit"=>break,
+                "verify"=>{job[1]="check".into(); job.push("--brief".into());}
                 "check"=>job[1]="check".into(),
-                "clean"=>{cache.clear(); job[1]="check".into();}
+                "clean"=>{cards=Default::default();cache.clear(); job[1]="check".into();}
+                x if x.starts_with("focus ") || x.starts_with("delta ")=>{
+                    let (op,rest)=x.split_once(' ').unwrap();
+                    job[1]=op.into();
+                    job.extend(rest.splitn(2,'\t').map(String::from));
+                }
+                x if x.starts_with("card ") && (2..=4).contains(&x.split_whitespace().count())=>{
+                    job[1]="card".into();
+                    job.extend(x.split_whitespace().skip(1).map(String::from));
+                }
                 x if x.starts_with("build ") && x.len()>6=>{
                     job[1]="build".into();
                     job.extend(["-o".into(),x[6..].into()]);
@@ -209,21 +248,29 @@ fn main() -> std::io::Result<()> {
                     continue;
                 }
             }
-            if let Err(error)=dispatch(&job,&mut cache,true) {
+            if let Err(error)=dispatch(&job,&mut cache,true,&mut cards) {
+                // The proof diagnostic emitter puts the optional hint last.
+                // Retain the code, position, violated clause and witness.
+                let error=if command=="verify" {
+                    error.rsplit_once(r#","hint":"#).map(|(head,_)|format!("{head}}}")).unwrap_or(error)
+                } else {error};
                 println!(r#"{{"status":"error","diagnostic":{error}}}"#);
             }
             std::io::stdout().flush()?;
         }
     } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
+              ((4..=5).contains(&args.len()) && args[1]=="focus") ||
+              ((4..=6).contains(&args.len()) && args[1]=="card") ||
+              (args.len()>=4 && args[1]=="spans") ||
               (args.len()==4 && args[1]=="deps") ||
               (args.len()==5 && args[1]=="rename") ||
               (args.len()==5 && matches!(args[1].as_str(),"build"|"trace-build") && args[3]=="-o") {
-        if let Err(error)=dispatch(&args,&mut cache,false) {
+        if let Err(error)=dispatch(&args,&mut cache,false,&mut cards) {
             eprintln!("{error}");
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

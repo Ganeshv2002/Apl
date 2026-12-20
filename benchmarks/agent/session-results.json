@@ -1,0 +1,414 @@
+{
+  "summary": {
+    "native": {
+      "accepted": 5,
+      "tokens": 74851,
+      "ms": 38117.950534,
+      "tokens_per_accepted": 14970.2,
+      "ms_per_accepted": 7623.5901068
+    },
+    "claude": {
+      "accepted": 5,
+      "tokens": 75574,
+      "ms": 37960.796346999996,
+      "tokens_per_accepted": 15114.8,
+      "ms_per_accepted": 7592.159269399999
+    },
+    "rust": {
+      "accepted": 5,
+      "tokens": 69910,
+      "ms": 41586.943021,
+      "tokens_per_accepted": 13982.0,
+      "ms_per_accepted": 8317.3886042
+    },
+    "enhanced": {
+      "accepted": 5,
+      "tokens": 70130,
+      "ms": 38710.820651,
+      "tokens_per_accepted": 14026.0,
+      "ms_per_accepted": 7742.164130200001
+    }
+  },
+  "trials": [
+    {
+      "task": "P02",
+      "arm": "native",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 14569,
+        "cached_input_tokens": 11136,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 25,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"balance - min(balance, credit)\",\"min(balance - min(balance, credit), limit)\"]]",
+      "prompt_sha256": "81f1ff0dc463a3e0b40be0aa2a7daae3624fc3427ccbe76a37adbe0d20150b40",
+      "setup_ms": 7.011082,
+      "agent_ms": 9051.279797,
+      "accepted": true,
+      "passed_cases": 343,
+      "grade_ms": 755.358921
+    },
+    {
+      "task": "P02",
+      "arm": "claude",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 14955,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 25,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"balance - min(balance, credit)\",\"min(balance - min(balance, credit), limit)\"]]",
+      "prompt_sha256": "7d008ac8dc6c884135069caaf811f50a9e90753e0c1c4c0dc90dde86e8685d80",
+      "setup_ms": 50.477909,
+      "agent_ms": 8219.224536,
+      "accepted": true,
+      "passed_cases": 343,
+      "grade_ms": 867.034016
+    },
+    {
+      "task": "P02",
+      "arm": "rust",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 13938,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 16,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\".unwrap()\",\".unwrap().min(limit)\"]]",
+      "prompt_sha256": "760a49022183a9a5d33d7b9fbf71ed26216fcd6d3cdce09fb98a4f0eed0883d1",
+      "setup_ms": 0.07975,
+      "agent_ms": 6639.638725,
+      "accepted": true,
+      "passed_cases": 343,
+      "grade_ms": 608.229375
+    },
+    {
+      "task": "P02",
+      "arm": "enhanced",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 13977,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 16,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\".unwrap()\",\".unwrap().min(limit)\"]]",
+      "prompt_sha256": "0d829632261a01f47c0c7e5417687805dd22c3af7793186fe593de5c8d4d343d",
+      "setup_ms": 371.905208,
+      "agent_ms": 7770.274649,
+      "accepted": true,
+      "passed_cases": 343,
+      "grade_ms": 567.917256
+    },
+    {
+      "task": "P03",
+      "arm": "claude",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 14917,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 20,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"amount / divisor\",\"div_or(amount, divisor, 0)\"]]",
+      "prompt_sha256": "cbf0f2329f0fc15ce8f7e145b502124c83f89b2dbaf40bfca6c2b493040d3ca0",
+      "setup_ms": 63.11304,
+      "agent_ms": 6079.728707,
+      "accepted": true,
+      "passed_cases": 100,
+      "grade_ms": 531.443475
+    },
+    {
+      "task": "P03",
+      "arm": "rust",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 13925,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 16,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\".unwrap()\",\".unwrap_or(0)\"]]",
+      "prompt_sha256": "b3251e65d015704a16c4593c5d63032445146aa15d3a59483aef95444cc60873",
+      "setup_ms": 0.144908,
+      "agent_ms": 8990.617461,
+      "accepted": true,
+      "passed_cases": 100,
+      "grade_ms": 357.35305
+    },
+    {
+      "task": "P03",
+      "arm": "enhanced",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 13967,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 16,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\".unwrap()\",\".unwrap_or(0)\"]]",
+      "prompt_sha256": "5b701669a9a1d8d4edb6c1ff7777c706bd6d62d2e5dde5967e22760ae8489908",
+      "setup_ms": 296.359509,
+      "agent_ms": 6955.936205,
+      "accepted": true,
+      "passed_cases": 100,
+      "grade_ms": 304.514915
+    },
+    {
+      "task": "P03",
+      "arm": "native",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 14878,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 20,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"amount / divisor\",\"div_or(amount, divisor, 0)\"]]",
+      "prompt_sha256": "5e8b07f65841b0121dfa754bb3f16647a8de822f9445114b259600fcc03ffc1e",
+      "setup_ms": 5.771085,
+      "agent_ms": 5703.664539,
+      "accepted": true,
+      "passed_cases": 100,
+      "grade_ms": 462.18073
+    },
+    {
+      "task": "P04",
+      "arm": "rust",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 14032,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 15,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"/ 100\",\"/ 10000\"]]",
+      "prompt_sha256": "99a8afdac17f91ea40bdda014ebc459f7ef5fbdb64947345f09f83b68870d468",
+      "setup_ms": 0.07987,
+      "agent_ms": 6683.247541,
+      "accepted": true,
+      "passed_cases": 90,
+      "grade_ms": 391.1353
+    },
+    {
+      "task": "P04",
+      "arm": "enhanced",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 14104,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 11,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"100\",\"10000\"]]",
+      "prompt_sha256": "238c77c39eda3329ee1ecad76f1d8544d56acf270f6524e0c8486b78c2205b2e",
+      "setup_ms": 213.10778,
+      "agent_ms": 6094.277071,
+      "accepted": true,
+      "passed_cases": 90,
+      "grade_ms": 341.95405
+    },
+    {
+      "task": "P04",
+      "arm": "native",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 15227,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 15,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"/ 100\",\"/ 10000\"]]",
+      "prompt_sha256": "5932ef55642187bcf6016fcd8d28db68e0944aec1c6103317aa3b41a4e53dbb6",
+      "setup_ms": 19.689443,
+      "agent_ms": 7407.904108,
+      "accepted": true,
+      "passed_cases": 90,
+      "grade_ms": 518.763525
+    },
+    {
+      "task": "P04",
+      "arm": "claude",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 15363,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 15,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"/ 100\",\"/ 10000\"]]",
+      "prompt_sha256": "d938c3a4459190e53bb274472146371d70810bce5a027fa2beed749adffae59a",
+      "setup_ms": 167.982851,
+      "agent_ms": 5986.677931,
+      "accepted": true,
+      "passed_cases": 90,
+      "grade_ms": 555.582788
+    },
+    {
+      "task": "P05",
+      "arm": "enhanced",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 14013,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 22,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"[c, b, a]\",\"[a, b, c]\"]]",
+      "prompt_sha256": "ffc0017d2fa53ad277334c0d2394310fda108d7fa378dbab10a57fc2f8f5c599",
+      "setup_ms": 210.191319,
+      "agent_ms": 7146.519438,
+      "accepted": true,
+      "passed_cases": 1000,
+      "grade_ms": 1544.480717
+    },
+    {
+      "task": "P05",
+      "arm": "native",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 15059,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 22,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"[c, b, a]\",\"[a, b, c]\"]]",
+      "prompt_sha256": "04b61fed82d8d64a274bbc3829df6abd4d009149016e24125048b178f1f27598",
+      "setup_ms": 17.659273,
+      "agent_ms": 6308.317471,
+      "accepted": true,
+      "passed_cases": 1000,
+      "grade_ms": 1315.844224
+    },
+    {
+      "task": "P05",
+      "arm": "claude",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 15120,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 22,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"[c, b, a]\",\"[a, b, c]\"]]",
+      "prompt_sha256": "bca8193977cb5c311a4045030f6bc2824c4295590ef9beec993e4a3724c38d48",
+      "setup_ms": 87.801334,
+      "agent_ms": 7076.692949,
+      "accepted": true,
+      "passed_cases": 1000,
+      "grade_ms": 1278.948592
+    },
+    {
+      "task": "P05",
+      "arm": "rust",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 13977,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 22,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"[c, b, a]\",\"[a, b, c]\"]]",
+      "prompt_sha256": "fc852847a017672a1a597fbe01f73ee9cfbd7ab7bd08465c568bee30c4d21a9c",
+      "setup_ms": 0.409117,
+      "agent_ms": 7718.033647,
+      "accepted": true,
+      "passed_cases": 1000,
+      "grade_ms": 1266.20216
+    },
+    {
+      "task": "P06",
+      "arm": "native",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 15019,
+        "cached_input_tokens": 0,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 17,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"return raw\",\"return max(raw, 0)\"]]",
+      "prompt_sha256": "3f914430c992464d24de8335ca5b91b7f583cfd70d8e58c6f7ba5f1f2cd7ebc4",
+      "setup_ms": 24.994711,
+      "agent_ms": 6176.050186,
+      "accepted": true,
+      "passed_cases": 13,
+      "grade_ms": 343.461439
+    },
+    {
+      "task": "P06",
+      "arm": "claude",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 15120,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 17,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"return raw\",\"return max(raw, 0)\"]]",
+      "prompt_sha256": "ba84a2d910afc63af73c2ec02cdc5def19245ac24242e73fc9572f2b12b67749",
+      "setup_ms": 136.861091,
+      "agent_ms": 6486.492354,
+      "accepted": true,
+      "passed_cases": 13,
+      "grade_ms": 372.734774
+    },
+    {
+      "task": "P06",
+      "arm": "rust",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 13951,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 18,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"{ raw }\",\"{ raw.max(0) }\"]]",
+      "prompt_sha256": "09e9380035f584a5e5b8a322f3cf6b404f5419447e927d3b1c23c10474824490",
+      "setup_ms": 0.080081,
+      "agent_ms": 8708.847023,
+      "accepted": true,
+      "passed_cases": 13,
+      "grade_ms": 222.845013
+    },
+    {
+      "task": "P06",
+      "arm": "enhanced",
+      "model": "gpt-6.3-astra",
+      "usage": {
+        "input_tokens": 13986,
+        "cached_input_tokens": 11520,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 18,
+        "reasoning_output_tokens": 0
+      },
+      "answer": "[[\"{ raw }\",\"{ raw.max(0) }\"]]",
+      "prompt_sha256": "8a9f14b9fc1dbcdb78d843797b3d2e3854588da218bf00ea88e5431a1a80a423",
+      "setup_ms": 215.030973,
+      "agent_ms": 6417.464519,
+      "accepted": true,
+      "passed_cases": 13,
+      "grade_ms": 260.887042
+    }
+  ]
+}

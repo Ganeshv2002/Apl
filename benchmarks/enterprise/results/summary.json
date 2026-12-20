@@ -1,0 +1,116 @@
+{
+  "fresh": {
+    "apl": {
+      "inputTokens": 90230,
+      "outputTokens": 166,
+      "cachedInputTokens": 68736,
+      "changes": 6,
+      "accepted": 6,
+      "turns": 6,
+      "tokens": 90396,
+      "ms": 39931.721,
+      "tokens_per_accept": 15066.0,
+      "seconds_per_accept": 6.655
+    },
+    "rust": {
+      "inputTokens": 84783,
+      "outputTokens": 166,
+      "cachedInputTokens": 57216,
+      "changes": 6,
+      "accepted": 6,
+      "turns": 6,
+      "tokens": 84949,
+      "ms": 38052.138,
+      "tokens_per_accept": 14158.17,
+      "seconds_per_accept": 6.342
+    },
+    "enhanced": {
+      "inputTokens": 110432,
+      "outputTokens": 166,
+      "cachedInputTokens": 65152,
+      "changes": 6,
+      "accepted": 6,
+      "turns": 6,
+      "tokens": 110598,
+      "ms": 43086.58,
+      "tokens_per_accept": 18433.0,
+      "seconds_per_accept": 7.181
+    }
+  },
+  "continuous": {
+    "apl": {
+      "inputTokens": 409621,
+      "outputTokens": 400,
+      "cachedInputTokens": 399574,
+      "changes": 20,
+      "accepted": 20,
+      "turns": 20,
+      "tokens": 410021,
+      "ms": 66776.749,
+      "tokens_per_accept": 20501.05,
+      "seconds_per_accept": 3.339
+    },
+    "rust": {
+      "inputTokens": 408661,
+      "outputTokens": 400,
+      "cachedInputTokens": 387142,
+      "changes": 20,
+      "accepted": 20,
+      "turns": 20,
+      "tokens": 409061,
+      "ms": 68519.388,
+      "tokens_per_accept": 20453.05,
+      "seconds_per_accept": 3.426
+    },
+    "enhanced": {
+      "inputTokens": 408346,
+      "outputTokens": 400,
+      "cachedInputTokens": 386979,
+      "changes": 20,
+      "accepted": 20,
+      "turns": 20,
+      "tokens": 408746,
+      "ms": 64433.779,
+      "tokens_per_accept": 20437.3,
+      "seconds_per_accept": 3.222
+    }
+  },
+  "all": {
+    "apl": {
+      "inputTokens": 499851,
+      "outputTokens": 566,
+      "cachedInputTokens": 468310,
+      "changes": 26,
+      "accepted": 26,
+      "turns": 26,
+      "tokens": 500417,
+      "ms": 106708.47,
+      "tokens_per_accept": 19246.81,
+      "seconds_per_accept": 4.104
+    },
+    "rust": {
+      "inputTokens": 493444,
+      "outputTokens": 566,
+      "cachedInputTokens": 444358,
+      "changes": 26,
+      "accepted": 26,
+      "turns": 26,
+      "tokens": 494010,
+      "ms": 106571.526,
+      "tokens_per_accept": 19000.38,
+      "seconds_per_accept": 4.099
+    },
+    "enhanced": {
+      "inputTokens": 518778,
+      "outputTokens": 566,
+      "cachedInputTokens": 452131,
+      "changes": 26,
+      "accepted": 26,
+      "turns": 26,
+      "tokens": 519344,
+      "ms": 107520.359,
+      "tokens_per_accept": 19974.77,
+      "seconds_per_accept": 4.135
+    }
+  }
+}
