@@ -25,3 +25,14 @@ Save the first native binary as build/aplc-native. With the second build,
 fell from 14.941 to 4.009 ms median with byte-identical L2 output.
 Small-file timings include OS process noise. The scale test exposes the
 cost of repeatedly analyzing each imported prefix.
+
+## Full implementations
+
+Run `python3 benchmarks/agent/implementation.py` after the third build.
+Eight alternating pairs per symbol compare L4 (2,802 tokens, 3.938 ms)
+with impl (1,743 tokens, 3.989 ms). This saves 37.8% of response tokens
+and shows no latency improvement. The script checks exact code, metadata,
+effects, graph defaults and raw file revisions against the originals.
+The new form omits repeated fields and the already known single-file
+location. It uses the edit tool's revision convention. Existing numeric
+levels are unchanged (final L2 median 1.805 ms, 1,156 tokens).

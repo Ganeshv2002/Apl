@@ -96,3 +96,17 @@ For direct native lookup use `build/aplc card FILE SYMBOL [LEVEL [BYTES]]`.
 Defaults are level 2 and 2048 bytes. The Python context command forwards
 to this path. The existing `aplc context FILE` still lists all functions.
 A card reports analyzed source, never proof of correctness.
+
+For a complete function in one request use `build/aplc card FILE SYMBOL impl`
+or `python3 tools/workflow.py context FILE SYMBOL --implementation`.
+This returns exact source including signature and contracts. For a single
+file, pass its raw-file SHA-256 `revision` to `tools/agent.py edit`.
+For imports, use the reported file, line and module. The separate
+`project_revision` hashes the flattened snapshot and cannot guard a
+single-file patch. Numeric level 4 retains its original snapshot hash.
+
+Missing context means an empty object. Missing calls, callers and effects
+mean empty sets. Dependencies default to direct calls. Recheck defaults
+to the requested symbol plus its direct callers. A larger transitive set
+is explicit. An insufficient implementation budget fails without emitting
+partial source. Request numeric levels for progressive fallback.

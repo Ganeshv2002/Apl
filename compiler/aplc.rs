@@ -228,7 +228,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc card FILE SYMBOL [LEVEL [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

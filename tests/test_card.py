@@ -65,3 +65,34 @@ class Card(unittest.TestCase):
             entry.write_text('import a\n1 } fn main() -> Int { return 0 }')
             proc = subprocess.run([self.compiler, 'card', entry, 'main'], capture_output=True)
             self.assertIn(b'boundary', proc.stderr)
+
+    def test_implementation_revision_and_graph(self):
+        from tools.agent import edit, revision
+        path = Path('examples/functions.apl')
+        compact = json.loads(self.card(path, 'savings', 'impl'))
+        full = json.loads(self.card(path, 'savings', 4))
+        self.assertEqual(compact['code'], full['code'])
+        self.assertEqual(compact['recheck'], full['recheck'])
+        self.assertEqual(compact['revision'], revision(path.read_bytes()))
+        with tempfile.TemporaryDirectory() as d:
+            copy = Path(d)/'main.apl'
+            copy.write_bytes(path.read_bytes())
+            patch = dict(returns={'savings': 'pay / 21'}, revision=compact['revision'])
+            edit(self.compiler, copy, patch)
+            copy.write_bytes(copy.read_bytes()+b'\n')
+            with self.assertRaisesRegex(ValueError, 'Stale revision'):
+                edit(self.compiler, copy, patch)
+
+    def test_module_implementation(self):
+        path = Path('examples/workflow/modules/main.apl')
+        raw = self.card(path, 'pay_clamp', 'impl')
+        compact = json.loads(raw)
+        full = json.loads(self.card(path, 'pay_clamp', 4))
+        self.assertNotIn('revision', compact)
+        self.assertEqual(compact['project_revision'], full['revision'])
+        for key in ('file', 'line', 'module', 'context', 'code'):
+            self.assertEqual(compact[key], full[key])
+        proc = subprocess.run([self.compiler, 'card', path, 'pay_clamp', 'impl', str(len(raw)-1)],
+                              capture_output=True)
+        self.assertEqual(proc.returncode, 1)
+        self.assertFalse(proc.stdout)

@@ -90,7 +90,8 @@ pub fn lookup(args: &[String]) -> io::Result<()> {
                 .map_err(|_| io::Error::other("Expected unsigned integer"))
         })
     };
-    let level = arg(4, 2)?;
+    let implementation = args.get(4).is_some_and(|s| s == "impl");
+    let level = if implementation { 4 } else { arg(4, 2)? };
     let budget = arg(5, 2048)?;
     if level > 4 {
         return Err(io::Error::other("Expected level 0-4"));
@@ -134,6 +135,54 @@ pub fn lookup(args: &[String]) -> io::Result<()> {
     let module = &unit.module;
     let line = src[unit.start..f.start].matches('\n').count() + 1;
     let info = &map[symbol];
+    if implementation {
+        // Preserve the exact function. Its signature and contracts are in
+        // the source already. Empty sets and trivial closures have defaults.
+        let mut fields = vec![format!(r#""code":{}"#, quote(&src[f.start..f.end]))];
+        if project.units.len() == 1 {
+            // Flattening added one newline, which is not on disk.
+            let revision = cache::digest(&src.as_bytes()[..src.len() - 1])?;
+            fields.push(format!(r#""revision":"{revision}""#));
+        } else {
+            let revision = cache::digest(src.as_bytes())?;
+            fields.push(format!(
+                r#""project_revision":"{revision}","file":{},"line":{line},"module":{}"#,
+                quote(&path.to_string_lossy()),
+                module
+                    .as_deref()
+                    .map(quote)
+                    .unwrap_or_else(|| "null".into())
+            ));
+        }
+        if !f.metadata.is_empty() {
+            fields.push(format!(r#""context":{{{}}}"#, f.metadata));
+        }
+        for (key, set) in [
+            ("effects", &info.effects),
+            ("calls", &f.calls),
+            ("callers", &info.callers),
+        ] {
+            if !set.is_empty() {
+                fields.push(format!(r#""{key}":{}"#, analysis::strings(set)));
+            }
+        }
+        let (dependencies, affected) = analysis::impact(&program, &map, symbol);
+        if dependencies != f.calls {
+            fields.push(format!(
+                r#""dependencies":{}"#,
+                analysis::strings(&dependencies)
+            ));
+        }
+        if affected.len() != info.callers.len() + 1 {
+            fields.push(format!(r#""recheck":{}"#, analysis::strings(&affected)));
+        }
+        let out = format!("{{{}}}", fields.join(","));
+        if out.len() >= budget {
+            return Err(io::Error::other("Implementation exceeds byte budget"));
+        }
+        println!("{out}");
+        return Ok(());
+    }
     let mut values = Vec::new();
     if level >= 1 {
         values.extend([quote(&f.signature), format!("{{{}}}", f.metadata)]);

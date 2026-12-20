@@ -113,7 +113,9 @@ def main():
             cmd.add_argument('--capture', action='store_true')
         if action == 'context':
             cmd.add_argument('symbol')
-            cmd.add_argument('--level', type=int, choices=range(5), default=2)
+            detail = cmd.add_mutually_exclusive_group()
+            detail.add_argument('--level', type=int, choices=range(5), default=2)
+            detail.add_argument('--implementation', action='store_true')
             cmd.add_argument('--bytes', type=int, default=2048)
         if action == 'find':
             cmd.add_argument('--requirement', required=True)
@@ -130,7 +132,7 @@ def main():
                 result = execution.execute(args.path, source, compiler, build, Path(tmp), args)
         elif args.action == 'context':
             proc = subprocess.run([compiler, 'card', args.path, args.symbol,
-                                   str(args.level), str(args.bytes)], capture_output=True)
+                                   'impl' if args.implementation else str(args.level), str(args.bytes)], capture_output=True)
             if proc.returncode:
                 raise ValueError(proc.stderr.decode().strip())
             sys.stdout.buffer.write(proc.stdout)
