@@ -18,6 +18,7 @@ class Impact(unittest.TestCase):
     def setUpClass(cls):
         cls.compiler = os.environ.get('APL_COMPILER') or str(ROOT/'build'/'aplc')
         if not Path(cls.compiler).exists():
+            Path(cls.compiler).parent.mkdir(parents=True, exist_ok=True)
             sp.run(['rustc', '--edition=2021', '-O', ROOT/'compiler'/'aplc.rs', '-o', cls.compiler], check=True)
 
     def run_impact(self, patch, entry=EXAMPLE):
