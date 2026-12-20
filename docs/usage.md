@@ -1,5 +1,7 @@
 # Using APL
 
+> **Agents:** read the [agent quickstart](agent-quickstart.md) instead, or run `build/aplc help`. It is about 600 tokens and covers what an edit needs. `build/aplc help TOPIC` prints one section of this guide.
+
 APL compiles a single UTF-8 source file into an executable that prints one integer. Use it for small calculations with explicit safety and business rules. Start at the repository root on Linux x86-64 with Python 3.10+, recent stable Rust, a linker and the Z3 shared library. On Debian or Ubuntu install the libz3-4 and build-essential packages if missing.
 
 ## First run
@@ -62,12 +64,12 @@ Keep a session open and send one command per line. After an edit, check the JSON
 |---|---|
 | E005 | Check binding scope and declaration order. |
 | E007 / E008 | Fix division by zero or overflow at the default values. |
-| E011 / E012 | Check caller requirements or a promised result. Reproduce the counterexample when provided. |
-| E017 | Check intermediate arithmetic for the whole input range. See [safe payroll](../examples/safe_payroll.apl). |
+| E011 / E012 | The `violated` field names the clause (for a call, `helper: requires ...`). Reproduce the counterexample, then guard, clamp or adjust the contract. |
+| E017 | The message says `Possible division by zero` or `Possible signed 64-bit overflow`. Guard the divisor or use `div_or`, and bound intermediate arithmetic for the whole input range. See [safe payroll](../examples/safe_payroll.apl). |
 | E018 / E020 | Simplify an inconclusive proof or fix contradictory requirements. |
 | E021 / E022 | Check helper declaration order and argument count. |
 
-One-shot native errors go to stderr. Sessions return JSON errors on stdout. Python run tests concrete values only. Both check commands verify declared integer properties. Neither validates the completeness of the business rules. Use emit-rust only for inspection because it bypasses verification.
+Proof errors also carry a one-line `hint`. A successful `build` prints `{"status":"proved","symbolic_inputs":N,"scope":...}`, so no separate check is needed. One-shot native errors go to stderr. Sessions return JSON errors on stdout. Python run tests concrete values only. Both check commands verify declared integer properties. Neither validates the completeness of the business rules. Use emit-rust only for inspection because it bypasses verification.
 
 ## Reproduce checks
 
@@ -130,25 +132,32 @@ param      = name, ":", ("Int" | domainName | recordName) ;
 main       = [ context ], "fn", "main", "(", ")", body ;
 context    = "context", "{", entry, entry, entry, entry, "}" ;
 entry      = ("functionality" | "architecture" | "intent" | "business"), string ;
-body       = "->", ("Int" | domainName), "{", { binding }, { "requires", condition },
-             { "ensures", condition }, "return", expr, "}" ;
+body       = "->", ("Int" | domainName), "{", { binding }, { "requires", clauses },
+             { "ensures", clauses }, "return", expr, "}" ;
+clauses    = comparison, { "&&", comparison } ;
 binding    = "input", name, "=", number | "let", name, "=", (expr | object | list)
            | "concurrent", "{", task, task, { task }, "}" ;
 task       = "let", name, "=", expr ;
 object     = recordName, "{", pair, { ",", pair }, "}" ;
 pair       = name, ":", expr ;
 list       = "[", expr, { ",", expr }, "]" ;
-condition  = expr, ("==" | "!=" | "<" | "<=" | ">" | ">="), expr ;
+comparison = expr, ("==" | "!=" | "<" | "<=" | ">" | ">="), expr ;
+condition  = conjunction, { "||", conjunction } ;
+conjunction = comparison, { "&&", comparison } ;
 expr       = product, { ("+" | "-"), product } ;
 product    = atom, { ("*" | "/"), atom } ;
 atom       = number | name | name, ".", name | name, "[", index, "]" | "(", expr, ")"
+           | "I64_MIN" | "I64_MAX"
            | ("Int" | domainName), "(", expr, ")"
-           | "min", "(", expr, ",", expr, ")" | "len", "(", name, ")"
+           | ("min" | "max"), "(", expr, ",", expr, ")" | "len", "(", name, ")"
+           | "div_or", "(", expr, ",", expr, ",", expr, ")"
            | "fold", "(", name, ",", expr, ",", name, ")"
            | name, "(", [ argument, { ",", argument } ], ")"
            | "if", condition, "{", expr, "}", "else", "{", expr, "}" ;
 argument   = expr | recordBinding ;
 ```
+
+`&&` and `||` short-circuit and lower to nested `if` branches, so only the evaluated comparisons are checked. A `&&` in `requires` or `ensures` is the same as separate clauses. `||` is rejected there with E010. `div_or(n, d, f)` is `f` when `d == 0` or for `I64_MIN / -1`, otherwise `n / d`. There is no unary minus. Write `0 - 3`.
 
 Use unique context keys. Only main accepts input declarations. Each index is an unsigned decimal literal below the list length. The preceding sections specify scope, type, size and proof rules. Use the compiler to validate these additional constraints.
 
@@ -177,20 +186,29 @@ Run `python3 tools/agent.py context examples/functions.apl capped` from the repo
 
 ### Transactional edits on Linux
 
-Use the context revision from the exact file you plan to edit. This example works on a scratch copy.
+One patch can replace whole functions, return expressions and add contract clauses. Add `"revision"` (from `tools/agent.py context`) to reject the patch if the file changed since you read it. Leave it out for a single-agent edit.
 
 ```sh
 cp examples/functions.apl build/demo.apl
-python3 tools/agent.py context build/demo.apl savings | python3 -c 'import json,sys; print(json.dumps(dict(revision=json.load(sys.stdin)["revision"],returns={"savings":"pay / 25","premium":"pay / 200"})))' > build/edit.json
-python3 tools/agent.py edit build/demo.apl build/edit.json
-python3 tools/agent.py edit build/demo.apl build/edit.json --apply
+cat > build/edit.json <<'JSON'
+{"returns": {"savings": "pay / 25", "premium": "pay / 200"},
+ "ensures": {"savings": ["result <= pay"]}}
+JSON
+python3 tools/agent.py edit build/demo.apl build/edit.json          # verified preview
+python3 tools/agent.py edit build/demo.apl build/edit.json --apply  # verified write
 ```
 
-The default is a verified preview. Apply replaces only resolved return expressions in one regular, single-link file. Signatures, contracts and unrelated bytes stay fixed. All replacements must parse as single expressions and the entire candidate must pass a clean check. A failed check leaves the original intact. An advisory directory lock coordinates tool writers. Atomic rename preserves basic permission bits. External editors ignoring the lock can race the final check. Use a dedicated worktree. Verification covers stated contracts only.
+| Key | Value | Effect |
+|---|---|---|
+| `functions` | `{"name": "fn name(...) -> Int { ... }"}` | Replace the whole declaration. It must still declare `name`. |
+| `returns` | `{"name": "expression"}` | Replace only the return expression. |
+| `requires` / `ensures` | `{"name": ["clause", ...]}` | Insert clauses in grammar order, keeping the function's indentation. |
+
+Steps apply in the table's order. The whole candidate must pass a clean check, or the original stays intact and the compiler's JSON diagnostic is printed. An advisory directory lock coordinates tool writers, and an atomic rename preserves basic permission bits. External editors that ignore the lock can race the final check, so use a dedicated worktree. Verification covers stated contracts only.
 
 ### Weak-contract audit
 
-Run `python3 tools/agent.py audit examples/functions.apl savings`. The tool checks the original, then tries zero, one, parameters and scalar locals as replacement results. A weak finding requires a verified alternative and a counterexample to equality with the original. The audit never edits the file. No-witness only means these probes did not expose a difference. A caller constraint can reject a mutant that a helper alone would permit. Unsupported or inconclusive checks remain unknown. Review the verdict in JSON, since a completed audit exits successfully even for weak contracts.
+Run `python3 tools/agent.py audit examples/functions.apl savings`. The tool checks the original, then tries zero, one, parameters and scalar locals as replacement results. A weak finding requires a verified alternative and a counterexample to equality with the original. The audit never edits the file. No-witness only means these probes did not expose a difference. A caller constraint can reject a mutant that a helper alone would permit. Unsupported or inconclusive checks remain unknown. Review the verdict in JSON, since a completed audit exits successfully even for weak contracts. A weak verdict includes up to three `suggestions`: `ensures` clauses that the current code proves and that reject the surviving alternatives, with the alternatives each one rejects. `actionable` is false when none were found. A suggestion that restates the implementation carries a caution. Pair it with an independent test.
 
 ## Nominal integer domains
 

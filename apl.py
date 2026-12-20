@@ -150,7 +150,7 @@ def evaluate(node, env):
     tok = node[0]
     op = tok.text
     if len(node) == 1:
-        return int(op) if op.isdigit() else env[op]
+        return int(op) if op.lstrip('-').isdigit() else env[op]
     if op == 'if':
         cmp, left, right = node[1]
         test = COMPARE[cmp.text](evaluate(left, env), evaluate(right, env))
@@ -162,7 +162,7 @@ def evaluate(node, env):
             raise Error(tok, 'E007', 'Division by zero')
         result = (abs(a) // abs(b)) * (-1 if (a < 0) != (b < 0) else 1)
     else:
-        result = {'+': int.__add__, '-': int.__sub__, '*': int.__mul__, 'min': min}[op](a,b)
+        result = {'+': int.__add__, '-': int.__sub__, '*': int.__mul__, 'min': min, 'max': max}[op](a,b)
     if not -MAX-1 <= result <= MAX:
         raise Error(tok, 'E008', 'Signed 64-bit overflow')
     return result
@@ -204,7 +204,7 @@ def inspect_program(program, source):
             return ['call',node.token.text,*map(tree,node.args)]
         word = node[0].text
         if len(node) == 1:
-            return int(word) if word.isdigit() else word
+            return int(word) if word.lstrip('-').isdigit() else word
         return [word, *map(tree,node[1:])]
     return dict(schema=1, name=program.name,params=program.params,types=program.types,records=program.records,
                 helpers=[inspect_program(fn,source) for fn in program.helpers.values()],context=program.context, groups=program.groups, inputs=program.inputs, revision=hashlib.sha256(source.encode()).hexdigest(),

@@ -27,6 +27,8 @@ This project is independent of the established APL array language.
 
 ## Agent tooling
 
+Agents should start with the [agent quickstart](docs/agent-quickstart.md) (about 600 tokens) or `build/aplc help`, and use `build/aplc help TOPIC` for anything else. The [guards example](examples/agent/guards.apl) shows `max`, `div_or`, `&&`/`||` conditions and the `I64_MIN`/`I64_MAX` constants. Proof errors name the violated clause and include a repair hint. `tools/agent.py edit` patches whole functions, return expressions and contract clauses in one verified transaction, and `audit` suggests stronger `ensures` clauses. See the [token study](benchmarks/agent/token-study.md) for the measurements behind these changes.
+
 See the [six development checkpoints](benchmarks/agent/phases.md) for reproducible comparisons. The [usage guide](docs/usage.md#persistent-proof-reuse) covers cross-process proof reuse, symbol context, atomic edits and contract audits. The [typed contribution example](examples/domains/contribution.apl) uses distinct integer domains for cents and basis points. A05 stays on its original language snapshot.
 
 ## Try the prototype

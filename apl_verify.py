@@ -75,7 +75,10 @@ def verify(program, inputs, helpers=None):
             return value
         op = node[0].text
         if len(node)==1:
-            return str(int(op)) if op.isdigit() else env[op]
+            if op.lstrip('-').isdigit():
+                n=int(op)
+                return f'(- {-n})' if n<0 else str(n)
+            return env[op]
         if op=='if':
             test=predicate(node[1])
             def branch(expr,condition):
@@ -96,6 +99,8 @@ def verify(program, inputs, helpers=None):
             body=f'(ite (= (< {a} 0) (< {b} 0)) {q} (- {q}))'
         elif op=='min':
             body=f'(ite (<= {a} {b}) {a} {b})'
+        elif op=='max':
+            body=f'(ite (>= {a} {b}) {a} {b})'
         else:
             body=f'({op} {a} {b})'
         ident='t'+str(len(definitions))
