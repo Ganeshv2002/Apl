@@ -1,0 +1,22 @@
+{
+  "apl_probe": {
+    "alternative": "net + if net > 5000 { 0 } else { 499 }",
+    "family": "condition",
+    "status": "survived",
+    "witness": {
+      "subtotal": 5000,
+      "member": 0
+    }
+  },
+  "inputs": [
+    5000,
+    0
+  ],
+  "expected": 5000,
+  "faulty_outputs": {
+    "apl": 5499,
+    "rs": 5499,
+    "py": 5499,
+    "js": 5499
+  }
+}
