@@ -14,6 +14,14 @@ single sweep. Native rows invoke aplc directly, excluding Python startup.
 | Claude 34b5c71 (one format) | 1994 | 39.895 | 1994 | 42.002 |
 | main 80c96a1 | 1156 | 49.175 | 2802 | 47.240 |
 | Native, two passes | 1156 | 2.047 | 2802 | 4.517 |
+| Native, one pass | 1156 | 1.820 | 2802 | 3.972 |
 
 These measure retrieval only. Claude's card includes the return expression
 and revision but lacks the complete source. The default card lacks both.
+
+Save the first native binary as build/aplc-native. With the second build,
+`python3 benchmarks/agent/context_scale.py build/aplc-native` interleaves
+20 trials per binary after two warmups. The 20-module chain (400 helpers)
+fell from 14.941 to 4.009 ms median with byte-identical L2 output.
+Small-file timings include OS process noise. The scale test exposes the
+cost of repeatedly analyzing each imported prefix.

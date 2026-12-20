@@ -7,12 +7,19 @@ use std::{
     path::{Path, PathBuf},
 };
 
+struct Unit {
+    path: PathBuf,
+    module: Option<String>,
+    direct: BTreeSet<String>,
+    start: usize,
+}
+
 #[derive(Default)]
 struct Project {
     src: String,
     seen: BTreeSet<PathBuf>,
     active: BTreeSet<PathBuf>,
-    locations: BTreeMap<String, (PathBuf, usize, Option<String>)>,
+    units: Vec<Unit>,
 }
 
 impl Project {
@@ -41,7 +48,7 @@ impl Project {
                         if name.as_bytes()[0].is_ascii_alphabetic()
                             && name.bytes().all(|c| c.is_ascii_alphanumeric())
                         {
-                            if !direct.insert(name) {
+                            if !direct.insert(name.to_owned()) {
                                 return Err(io::Error::other("Duplicate import"));
                             }
                             self.visit(&path.with_file_name(format!("{name}.aplm")), Some(name))?;
@@ -57,40 +64,12 @@ impl Project {
         let start = self.src.len();
         self.src.push_str(&chunk);
         self.src.push('\n');
-        let end = self.src.len();
-        if module.is_some() {
-            self.src.push_str("fn main() -> Int { return 0 }");
-        }
-        let p = frontend::parse(&self.src);
-        analysis::analyze(&self.src, &p);
-        self.src.truncate(end);
-        for name in &p.order {
-            let f = &p.functions[name];
-            if f.start < start || f.start >= end {
-                continue;
-            }
-            if let Some(owner) = module {
-                if !name.starts_with(&format!("{owner}_")) {
-                    return Err(io::Error::other(format!(
-                        "Expected {owner}_ prefix on {name}"
-                    )));
-                }
-            }
-            for callee in &f.calls {
-                let owner = self.locations[callee].2.as_deref();
-                if owner != module && !owner.is_some_and(|m| direct.contains(m)) {
-                    return Err(io::Error::other(format!(
-                        "Missing direct import of {}",
-                        owner.unwrap_or("entry")
-                    )));
-                }
-            }
-            let line = self.src[start..f.start].matches('\n').count() + 1;
-            self.locations.insert(
-                name.clone(),
-                (path.to_owned(), line, module.map(str::to_owned)),
-            );
-        }
+        self.units.push(Unit {
+            path: path.to_owned(),
+            module: module.map(str::to_owned),
+            direct,
+            start,
+        });
         self.active.remove(path);
         self.seen.insert(path.to_owned());
         Ok(())
@@ -120,12 +99,40 @@ pub fn lookup(args: &[String]) -> io::Result<()> {
     let mut project = Project::default();
     project.visit(Path::new(&args[2]), None)?;
     let src = &project.src;
-    let program = frontend::parse(src);
+    let cuts: Vec<_> = project.units.iter().skip(1).map(|u| u.start).collect();
+    let program = frontend::parse_project(src, &cuts);
     let map = analysis::analyze(src, &program);
-    let Some((path, line, module)) = project.locations.get(symbol) else {
+    // Validate every symbol, even for a level-zero query. Definitions are
+    // topological, so a callee's owner is known before its caller.
+    let mut owners = BTreeMap::new();
+    for name in &program.order {
+        let f = &program.functions[name];
+        let unit = &project.units[cuts.partition_point(|&at| at <= f.start)];
+        if let Some(owner) = &unit.module {
+            if !name.starts_with(&format!("{owner}_")) {
+                return Err(io::Error::other(format!(
+                    "Expected {owner}_ prefix on {name}"
+                )));
+            }
+        }
+        for callee in &f.calls {
+            if let Some(owner) = owners[callee] {
+                if Some(owner) != unit.module.as_deref() && !unit.direct.contains(owner) {
+                    return Err(io::Error::other(format!(
+                        "Missing direct import of {owner}"
+                    )));
+                }
+            }
+        }
+        owners.insert(name, unit.module.as_deref());
+    }
+    let Some(f) = program.functions.get(symbol) else {
         super::fail(src, 0, "E031", "Unknown function");
     };
-    let f = &program.functions[symbol];
+    let unit = &project.units[cuts.partition_point(|&at| at <= f.start)];
+    let path = &unit.path;
+    let module = &unit.module;
+    let line = src[unit.start..f.start].matches('\n').count() + 1;
     let info = &map[symbol];
     let mut values = Vec::new();
     if level >= 1 {

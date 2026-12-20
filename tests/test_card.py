@@ -39,3 +39,29 @@ class Card(unittest.TestCase):
                                    capture_output=True)
                 self.assertEqual(p.returncode, 1)
                 self.assertIn('code', json.loads(p.stderr))
+
+    def test_single_pass_import_checks(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            entry = root/'main.apl'
+            entry.write_text('import a\nfn main() -> Int { return a_f() }')
+            a, b = root/'a.aplm', root/'b.aplm'
+            b.write_text('fn b_f() -> Int { return 1 }')
+            a.write_text('import b\nfn a_f() -> Int { return b_f() }')
+            self.assertEqual(json.loads(self.card(entry, 'b_f'))['module'], 'b')
+            entry.write_text('import a\nfn main() -> Int { return b_f() }')
+            for module, error in [
+                (a.read_text(), 'Missing direct import'),
+                ('import b\nimport b', 'Duplicate import'),
+                ('import a', 'Import cycle'),
+                ('import b\nfn wrong() -> Int { return 1 }', 'prefix'),
+                ('fn main() -> Int { return 1 }', 'Unexpected token'),
+            ]:
+                a.write_text(module)
+                proc = subprocess.run([self.compiler, 'card', entry, 'main', '0'], capture_output=True)
+                self.assertEqual(proc.returncode, 1)
+                self.assertIn(error, json.loads(proc.stderr)['message'])
+            a.write_text('fn a_f() -> Int { return')
+            entry.write_text('import a\n1 } fn main() -> Int { return 0 }')
+            proc = subprocess.run([self.compiler, 'card', entry, 'main'], capture_output=True)
+            self.assertIn(b'boundary', proc.stderr)
