@@ -8,6 +8,7 @@ re-proves contracts, maps affected functions to their requirement metadata,
 replays example cases and compares effects. Nothing is written to disk.
 
 Usage: python3 tools/impact.py [--compiler PATH] FILE PATCH.json
+       python3 tools/impact.py [--compiler PATH] ORIGINAL.apl EDITED.apl
 """
 import argparse
 import json
@@ -145,7 +146,65 @@ def compare(compiler, old, new, old_fns, new_fns, copies, target):
         return result
     if detail.get('code') == 'E011' and PREFIX in detail.get('violated', ''):
         return dict(status='domain-changed', detail=detail.get('violated'))
-    return dict(status='unknown', reason=detail.get('code'))
+    # The proof did not finish (usually E018 on deep nonlinear chains). Look for a
+    # concrete difference instead; a found input is real evidence, not a proof.
+    found = sample(compiler, old, new, target, old_fns, new_fns)
+    if found:
+        return dict(status='changed', evidence='sampled', **found)
+    return dict(status='unknown', reason=detail.get('code'), note=f'no difference in {SAMPLES} sampled inputs')
+
+
+SAMPLES = 400
+
+
+def bounds(card, names):
+    """Integer ranges from requires clauses like `requires x >= 0` and `requires x <= 9`."""
+    lo, hi = {n: -10**6 for n in names}, {n: 10**6 for n in names}
+    for clause in requires_of(card):
+        m = re.fullmatch(r'requires (\w+) (>=|<=) (\(0 - (\d+)\)|-?\d+)', clause.strip())
+        if m and m.group(1) in lo:
+            value = -int(m.group(4)) if m.group(4) else int(m.group(3))
+            (lo if m.group(2) == '>=' else hi)[m.group(1)] = value
+    return lo, hi
+
+
+def sample(compiler, old, new, target, old_fns, new_fns):
+    import random
+    names = new_fns[target]['inputs'] if target == 'main' else new_fns[target]['params']
+    lo, hi = bounds(new_fns[target]['card'], names)
+    olo, ohi = bounds(old_fns[target]['card'], names)
+    lo = {n: max(lo[n], olo[n]) for n in names}
+    hi = {n: min(hi[n], ohi[n]) for n in names}
+    if any(lo[n] > hi[n] for n in names):
+        return None
+    try:
+        old_program = program(compiler, strip_ensures(old))
+        new_program = program(compiler, strip_ensures(new))
+    except (apl.Error, ValueError):
+        return None
+    rng = random.Random(7)
+    edges = lambda n: [lo[n], hi[n], (lo[n] + hi[n]) // 2]
+    for i in range(SAMPLES):
+        values = {n: (rng.choice(edges(n)) if i % 3 == 0 else rng.randint(lo[n], hi[n])) for n in names}
+        try:
+            a = call_program(old_program, target, values)
+            b = call_program(new_program, target, values)
+        except (apl.Error, KeyError):
+            continue
+        if a != b:
+            return dict(witness=values, old=a, new=b)
+    return None
+
+
+def program(compiler, source):
+    return apl.Parser(source.decode()).from_ir(agent.call(compiler, 'ir', source))
+
+
+def call_program(prog, symbol, values):
+    if symbol == 'main':
+        return apl.run(prog, values=[values[k] for k in prog.inputs])
+    target = prog.helpers[symbol]
+    return apl.run(target, args=[values[k] for k in target.params], helpers=prog.helpers)
 
 
 def defaults(old_fns):
@@ -204,11 +263,19 @@ def validate(patch):
             raise ValueError(f'Expected a nonempty symbol map for {kind}')
 
 
-def impact(compiler, entry, patch):
-    validate(patch)
+def load_source(compiler, path):
+    return project.load(compiler, path)[0] if b'import ' in path.read_bytes()[:400] else path.read_bytes()
+
+
+def impact(compiler, entry, patch=None, edited=None):
+    """Impact of a patch, or of an edited copy of entry (a working copy against its original)."""
     agent.COMPILER = compiler
-    old = project.load(compiler, entry)[0] if b'import ' in entry.read_bytes()[:400] else entry.read_bytes()
-    new = agent.patched(compiler, old, patch)
+    old = load_source(compiler, entry)
+    if edited is not None:
+        new = load_source(compiler, edited)
+    else:
+        validate(patch)
+        new = agent.patched(compiler, old, patch)
     old_fns, new_fns = functions(compiler, old), functions(compiler, new)
     changed = sorted(n for n in new_fns if n in old_fns and new_fns[n]['code'] != old_fns[n]['code'])
     added = sorted(set(new_fns) - set(old_fns))
@@ -240,10 +307,21 @@ def impact(compiler, entry, patch):
             effects[name] = dict(old=old_fns[name]['card']['effects'], new=new_fns[name]['card']['effects'])
     untouched = [n for n in new_fns if n not in affected]
     visible = behaviour.get('main', {}).get('status')
-    summary = ('changes program output' if visible == 'changed' else
+    if visible == 'changed' and behaviour['main'].get('evidence') == 'sampled':
+        visible = 'changed'
+    defaults_change = None
+    if 'main' in old_fns and 'main' in new_fns:
+        try:
+            values = defaults(old_fns)
+            defaults_change = (call_program(program(compiler, strip_ensures(old)), 'main', values)
+                               != call_program(program(compiler, strip_ensures(new)), 'main', values))
+        except (apl.Error, KeyError, ValueError):
+            pass
+    summary = ('no changes' if not (changed or added or removed) else
+               'changes program output' if visible == 'changed' else
                'no visible behaviour change (proved)' if visible == 'unchanged' else
                'output impact unknown')
-    return dict(summary=summary, changed=changed, added=added, removed=removed, proof=proof,
+    return dict(summary=summary, default_output_changes=defaults_change, changed=changed, added=added, removed=removed, proof=proof,
                 behaviour=behaviour, requirements=requirements, cases_failing=cases(compiler, entry, new),
                 effects_changed=effects, not_affected=untouched)
 
@@ -252,10 +330,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--compiler', default=str(Path(__file__).resolve().parents[1]/'build'/'aplc'))
     parser.add_argument('path', type=Path)
-    parser.add_argument('patch', type=Path)
+    parser.add_argument('patch', type=Path, help='a PATCH.json, or an edited copy of FILE ending in .apl')
     args = parser.parse_args()
     try:
-        report = impact(args.compiler, args.path, json.loads(args.patch.read_text()))
+        if args.patch.suffix == '.apl':
+            report = impact(args.compiler, args.path, edited=args.patch)
+        else:
+            report = impact(args.compiler, args.path, json.loads(args.patch.read_text()))
     except (ValueError, OSError, KeyError) as exc:
         print(json.dumps({'error': str(exc)}), file=sys.stderr)
         return 1

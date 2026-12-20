@@ -97,6 +97,19 @@ class Impact(unittest.TestCase):
             else:
                 self.assertEqual(self.run_impact(bad)['proof']['diagnostic']['code'], 'E017')
 
+    def test_edited_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            edited = Path(tmp)/'payroll.apl'
+            edited.write_text(EXAMPLE.read_text().replace('return min(amount, 400)', 'return if amount > 400 { 400 } else { amount }'))
+            same = impact.impact(self.compiler, EXAMPLE, edited=edited)
+            self.assertEqual(same['summary'], 'no visible behaviour change (proved)')
+            edited.write_text(EXAMPLE.read_text().replace('return min(amount, 400)', 'return min(amount, 300)'))
+            changed = impact.impact(self.compiler, EXAMPLE, edited=edited)
+            self.assertEqual(changed['behaviour']['main']['status'], 'changed')
+            out = sp.run([sys.executable, ROOT/'tools'/'impact.py', '--compiler', self.compiler, EXAMPLE, edited],
+                         capture_output=True, text=True, check=True)
+            self.assertEqual(json.loads(out.stdout)['changed'], ['cap'])
+
     def test_contract_clauses_keep_keywords(self):
         card = json.loads(sp.check_output([self.compiler, 'deps', EXAMPLE, 'contribution']))
         self.assertEqual(card['contracts'], ['requires gross >= 0', 'requires gross <= 100000000'])
