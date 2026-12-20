@@ -1,0 +1,4 @@
+{"symbol":"contribution","inputs":{"gross":10000},"expected":400}
+{"symbol":"contribution","inputs":{"gross":4000},"expected":200}
+{"symbol":"bonus","inputs":{"level":3},"expected":3000}
+{"symbol":"main","inputs":{"gross":600000,"level":2},"expected":601600}

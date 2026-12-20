@@ -133,7 +133,7 @@ pub fn lower(src:&str,f:&Function,prior:&BTreeMap<String,Proof>)->Proof {
         fn contracts(&mut self,cs:&[Predicate],post:bool) {
             for c in cs {
                 let (a,b)=(self.expr(&c.left),self.expr(&c.right));
-                self.p.guard(c.pos,&c.op,a,b,post,self.src[c.span.clone()].split_whitespace().collect::<Vec<_>>().join(" "));
+                self.p.guard(c.pos,&c.op,a,b,post,super::analysis::clause_text(self.src,c,if post {"ensures"} else {"requires"}));
             }
         }
     }

@@ -1,0 +1,1 @@
+{"returns": {"cap": "if amount > 400 { 400 } else { amount }"}}
