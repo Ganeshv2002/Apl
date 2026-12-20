@@ -1,4 +1,5 @@
 """Offline controls only. No model requests or arbitrary worker execution."""
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -56,3 +57,24 @@ class Sessions(unittest.TestCase):
         self.assertEqual(dict(grade.cases('P03'))[(-17, 2)], -8)
         self.assertEqual(dict(grade.cases('P04'))[(1, 9999)], 0)
         self.assertEqual(len(dict(grade.cases('P05'))), 1000)
+
+    def test_published_sessions(self):
+        path = Path(__file__).resolve().parents[1]/'benchmarks/agent/session-results.json'
+        data = json.loads(path.read_text())
+        self.assertEqual(grade.summarize(data['trials']), data['summary'])
+        for row in data['trials']:
+            task, arm = row['task'], row['arm']
+            with self.subTest(task=task, arm=arm):
+                usage = row['usage']
+                self.assertTrue(0 <= usage['cached_input_tokens'] <= usage['input_tokens'])
+                self.assertGreater(usage['output_tokens'], 0)
+                for field in ('agent_ms', 'setup_ms', 'grade_ms'):
+                    self.assertGreater(row[field], 0)
+                if row['accepted']:
+                    src, control = grade.sources(task, arm)
+                    candidate = grade.apply(src, row['answer'])
+                    self.assertNotEqual(candidate, src)
+                    if candidate != control:
+                        digest = hashlib.sha256(candidate.encode()).hexdigest()
+                        self.assertIn((task, arm, digest), grade.REVIEWED)
+                    self.assertEqual(row['passed_cases'], len(list(grade.cases(task))))

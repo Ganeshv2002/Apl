@@ -1,6 +1,42 @@
 # One-shot agent edit study outside A05
 
-The live comparison is pending. No accepted-change costs are available.
+## Live results on 20 December 2026
+
+[All 20 trials](session-results.json) used Codex CLI 0.172.0-alpha.2
+with gpt-6.3-astra. Native APL was 6ee8a19, Claude APL was 34b5c71.
+Each arm passed 1,546 output checks. All ten APL edits also passed the
+compiler proof gate. No proof equivalence is claimed for Rust.
+
+| Arm | Accepted | Input | Cached subset | Output | Tokens per acceptance | Seconds per acceptance |
+|---|---:|---:|---:|---:|---:|---:|
+| Native APL | 5/5 | 74,752 | 34,176 | 99 | 14,970.2 | 7.624 |
+| Claude APL | 5/5 | 75,475 | 34,560 | 99 | 15,114.8 | 7.592 |
+| Ordinary Rust | 5/5 | 69,823 | 57,600 | 87 | 13,982.0 | 8.317 |
+| Enhanced Rust | 5/5 | 70,047 | 34,560 | 83 | 14,026.0 | 7.742 |
+
+Native APL used 0.96% fewer tokens than Claude APL and 6.73% more
+than enhanced Rust. The large savings in [retrieval alone](native-context.md)
+did not carry through to the same extent in these sessions. The native
+arm repeated the guide and a separate revision for each function. A useful
+next experiment would measure a single shared file revision and a shorter
+task-specific guide with the same independent grader.
+
+| Mean milliseconds per trial | Prepare | Agent | Grade |
+|---|---:|---:|---:|
+| Native APL | 15.03 | 6,929.44 | 679.12 |
+| Claude APL | 101.25 | 6,769.76 | 721.15 |
+| Ordinary Rust | 0.16 | 7,748.08 | 569.15 |
+| Enhanced Rust | 261.32 | 6,876.89 | 603.95 |
+
+The 86 ms preparation saving over Claude APL was smaller than the observed
+difference in agent time. One run per task and uneven cache hits leave
+the timing ranking inconclusive. The measured totals include CLI startup
+and grading but exclude the gap between collection and offline grading.
+Eighteen submitted patches produced the exact control sources. Both APL
+P02 patches reversed the outer min arguments. Those two source digests
+were reviewed and pinned before grading.
+
+## Design
 
 Use the public P02–P06 starters pinned by tools/pilot.py. P01 is read-only.
 Run five tasks in four arms with one fresh session per edit. Rotate arm

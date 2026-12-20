@@ -22,7 +22,12 @@ CONTROLS = {
     'P05': [('[c, b, a]', '[a, b, c]')]*2,
     'P06': [('return raw', 'return max(raw, 0)'), ('{ raw }', '{ raw.max(0) }')],
 }
-REVIEWED = set()
+# Source digests reviewed against the pinned starters before execution.
+# P02 swaps the two arguments of the outer min relative to the control.
+REVIEWED = {
+    ('P02', 'native', 'df69438adec150b5f2610b6698baaacab95fa68f0772a0c751afca69270be23a'),
+    ('P02', 'claude', 'df69438adec150b5f2610b6698baaacab95fa68f0772a0c751afca69270be23a'),
+}
 
 
 def cases(task):
