@@ -107,3 +107,39 @@ Run with tiktoken 0.14.0 and the old script and compiler from 444b338.
 ```sh
 python3 benchmarks/verification/mutations.py build/old-agent.py build/before build/aplc
 ```
+
+## Additional verification gates
+
+```sh
+build/aplc bounds examples/domains/contribution.apl BasisPoints 0 10000
+build/aplc smt examples/batch.apl
+build/aplc double-check examples/batch.apl
+```
+
+**bounds** verifies one existing nominal domain against an inclusive i64
+interval. The checker proves that declared preconditions imply the bounds
+on each typed parameter. It checks casts and intermediate arithmetic where
+they execute, even inside clauses. Reads, branch results and calls inherit
+the checks at their origins. Bindings are evaluated before requires, so a
+cast in an early binding cannot rely on a later clause. Bounds on Cents of
+0 through 100000000 fail on the intermediate product in this example.
+E039 covers invalid bounds and unused or missing domains. This command
+is an explicit policy check. Ordinary builds have no implicit interval.
+
+**smt** runs the exact proof and emits JSON containing the SMT-LIB sessions
+and ordered expected answers, including feasibility and fold induction.
+Concrete-only evaluation creates no SMT queries. **double-check** replays
+the same sessions with cvc5 in incremental mode with internal proof checking
+and a ten-second limit per session. Install a trusted cvc5 on PATH for
+this optional command. A missing executable, disagreement, unknown answer,
+timeout, extra output or empty set of queries fails closed with E038.
+Original proof errors remain authoritative. Both solvers share the APL
+frontend and its encoding. This does not check the encoding itself or
+certify the generated machine code.
+
+[Replay measurements](../benchmarks/verification/replay.json) cover 62
+queries across five programs with cvc5 1.1.2. On contribution, seven
+paired trials gave 19.573 ms before (41926e0), 20.289 ms for exact check,
+21.263 ms for bounds and 49.736 ms for double-check. Corresponding output
+sizes were 11, 11, 23 and 24 o200k_base tokens. Reproduce with
+`python3 benchmarks/verification/replay.py build/v2 build/aplc`.

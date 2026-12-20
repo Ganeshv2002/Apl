@@ -28,7 +28,9 @@ impl Solver {
         unsafe {
             let ptr=Z3_eval_smtlib2_string(self.0,input.as_ptr());
             if ptr.is_null() { return "unknown".into(); }
-            CStr::from_ptr(ptr).to_string_lossy().trim().to_string()
+            let answer=CStr::from_ptr(ptr).to_string_lossy().trim().to_string();
+            super::replay::record(query,&answer);
+            answer
         }
     }
 }
@@ -112,7 +114,8 @@ impl Proof {
                     id
                 }
                 Op::Guard(op,a,b,false,text)=>self.push(pos,Op::CallRequires(op.clone(),map[*a],map[*b],text.clone(),name.into())),
-                Op::CallRequires(..)=>continue,
+                // Already proved internal domain assertions have no value.
+                Op::Guard(_,_,_,true,_)|Op::CallRequires(..)=>continue,
                 _=>unreachable!()
             };
         }

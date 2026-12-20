@@ -103,3 +103,31 @@ class NativeProofs(unittest.TestCase):
         source = 'domain Money fn f(x: Int) -> Money { return Money(1) } fn main() -> Int { return Int(f(2)) }'
         info = self.query('mutation-gate',source,'f',fail=True)
         self.assertGreater(info['unknown'],0)
+
+    def test_domain_invariant(self):
+        src = Path('examples/domains/contribution.apl').read_text()
+        self.assertEqual(self.query('bounds',src,'BasisPoints','0','10000')['sites'],4)
+        failure = self.query('bounds',src,'Cents','0','100000000',fail=True)
+        pair = failure['counterexample']
+        self.assertGreater(pair['pay'] * pair['rate'],100000000)
+        self.assertEqual(self.query('bounds',src,'Int','0','10',fail=True)['code'],'E039')
+        src = 'domain Rate fn main() -> Rate { input n = 0 return if n == 1 { Rate(n) } else { Rate(0) } }'
+        self.assertEqual(self.query('bounds',src,'Rate','0','1')['sites'],2)
+        src = 'domain Rate fn f(n: Rate) -> Rate { return n } fn main() -> Rate { return f(Rate(0)) }'
+        self.assertEqual(self.query('bounds',src,'Rate','0','100',fail=True)['symbol'],'f')
+
+    def test_replay(self):
+        import os
+        src = Path('examples/batch.apl').read_text()
+        sessions = self.query('smt',src)['sessions']
+        self.assertTrue(any('summary' in s['smt2'] for s in sessions))
+        for session in sessions:
+            self.assertNotIn(':timeout',session['smt2'])
+            self.assertEqual(session['smt2'].count('(check-sat)'),len(session['expected']))
+        result = sp.run([self.compiler,'double-check',self.path],capture_output=True,
+                        env={**os.environ,'PATH':''})
+        self.assertEqual(result.returncode,1)
+        self.assertEqual(json.loads(result.stderr)['code'],'E038')
+        self.assertEqual(self.query('double-check','fn main() -> Int { return 0 }',fail=True)['code'],'E038')
+        bad = 'fn main() -> Int { ensures result == 1 return 0 }'
+        self.assertEqual(self.query('double-check',bad,fail=True)['code'],'E012')
