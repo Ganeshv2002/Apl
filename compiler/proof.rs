@@ -131,6 +131,12 @@ impl Proof {
             self.symbolic(src,symbol);
             return;
         }
+        self.concrete(src,symbol,None);
+        if inputs!=0 {self.symbolic(src,symbol);}
+    }
+
+    pub(super) fn concrete(&self,src:&str,symbol:&str,args:Option<&[i64]>)->i64 {
+        let mut values=args.map(|v|v.iter());
         // Constant propagation also checks the concrete defaults of symbolic inputs.
         let mut active=true;
         let mut stack=Vec::new();
@@ -160,7 +166,8 @@ impl Proof {
                     v[if condition {*a} else {*b}]
                 }
                 _ if !active=>0,
-                Op::Input(_,n)|Op::Literal(n)=>*n,
+                Op::Input(_,n)=>values.as_mut().map_or(*n,|it|*it.next().unwrap()),
+                Op::Literal(n)=>*n,
                 Op::Result=>v[self.result],
                 Op::Math(k,a,b)=>{
                     let (x,y)=(v[*a],v[*b]);
@@ -184,7 +191,7 @@ impl Proof {
                 }
             }
         }
-        if inputs!=0 {self.symbolic(src,symbol);}
+        v[self.result]
     }
     pub(super) fn symbolic(&self,src:&str,symbol:&str) {
         let helper=symbol!="main";

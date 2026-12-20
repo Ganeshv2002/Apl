@@ -131,3 +131,26 @@ class NativeProofs(unittest.TestCase):
         self.assertEqual(self.query('double-check','fn main() -> Int { return 0 }',fail=True)['code'],'E038')
         bad = 'fn main() -> Int { ensures result == 1 return 0 }'
         self.assertEqual(self.query('double-check',bad,fail=True)['code'],'E012')
+
+    def test_independent_examples(self):
+        src = Path('examples/functions.apl').read_text()
+        cases = 'examples/verification/savings.cases'
+        self.assertEqual(self.query('test',src,'savings',cases)['cases'],4)
+        report = self.query('mutation-gate',src,'savings',cases)
+        self.assertEqual((report['killed_by_test'],report['survived']),(5,0))
+        self.assertEqual(report['reports'][0]['probes'][0]['case_line'],3)
+        report = self.query('test-binary',src,'examples/verification/payroll.cases')
+        self.assertEqual((report['binary'],report['cases']),(True,6))
+
+    def test_bad_examples_never_count_as_mutant_kills(self):
+        src = Path('examples/functions.apl').read_text()
+        path = self.path.with_suffix('.cases')
+        for bad in ('','1 => 2','-1 => 0','0 1 => 0','0 => z','0 => 0\n'*257):
+            path.write_text(bad)
+            self.assertEqual(self.query('mutation-gate',src,'savings',path,fail=True)['code'],'E040')
+        path.write_text('0 => 0')
+        self.assertFalse(self.query('mutation-gate',src,'savings',path,fail=True)['gate'])
+        path.write_text('# signed division\n-7 3 => -2\n7 -3 => -2\n')
+        src = ('fn divide(a: Int,b: Int) -> Int { requires b != 0 requires a >= 0 - 10 '
+               'return a / b } fn main() -> Int { return divide(9,3) }')
+        self.assertEqual(self.query('test',src,'divide',path)['cases'],2)

@@ -143,3 +143,47 @@ paired trials gave 19.573 ms before (41926e0), 20.289 ms for exact check,
 21.263 ms for bounds and 49.736 ms for double-check. Corresponding output
 sizes were 11, 11, 23 and 24 o200k_base tokens. Reproduce with
 `python3 benchmarks/verification/replay.py build/v2 build/aplc`.
+
+## Independent examples
+
+```sh
+build/aplc test examples/functions.apl savings examples/verification/savings.cases
+build/aplc mutation-gate examples/functions.apl savings examples/verification/savings.cases
+build/aplc test-binary examples/functions.apl examples/verification/payroll.cases
+```
+
+A case is a space-separated list of signed i64s followed by `=>` and one
+expected i64. Use declaration order, flattened fields for records and
+input order for main. A zero-argument example looks like `=> 42`. Blank
+lines and # comments are ignored. Supply 1 to 256 examples. The compiler
+proves the entire source before checking results. E040 reports invalid
+examples, out-of-contract inputs or disagreement with the original.
+
+**test** evaluates a named function on the proof DAG. **mutate** and
+**mutation-gate** accept the same cases after a symbol. Each mutant is
+first checked against the formal guarantees. A verified mutant that fails
+an independent example counts as rejected and reports the first failing
+case line. The `killed_by_test` count is included in `rejected`. Remaining
+mutants still undergo equivalence checking. Keep expected values under
+independent review. An automatically copied implementation may repeat
+the original mistake.
+
+**test-binary** checks main against the proof DAG, compiles the proved
+source with the normal Rust backend in a private scratch directory, then
+runs the fresh executable once per case. Any unexpected exit status,
+stderr or output mismatch fails with E041. Use trusted build tools.
+Passing these examples gives finite evidence about code generation.
+
+[Example measurements](../benchmarks/verification/cases.json) use seven
+paired trials after warmup. The harness writes a fixed savings edit and
+checks six independently supplied main results. Median time was 361.875 ms
+for the prior verified build plus six launches versus 369.927 ms for
+test-binary. Command responses were 42 versus 17 o200k_base tokens.
+The prior build response contains a temporary path. The harness consumes
+the executable outputs internally. On unedited savings the previous and
+current mutation checks took 71.531 and 70.497 ms (269 tokens each).
+Adding four examples caught all five otherwise surviving changes and
+took 54.826 ms (262 tokens), avoiding five equivalence checks. This tiny
+workload cannot predict performance on general software projects.
+Reproduce with `python3 benchmarks/verification/cases.py build/v3 build/aplc`
+where v3 is 469ad3b.

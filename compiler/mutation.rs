@@ -209,6 +209,7 @@ pub(super) fn run(
     src: &str,
     p: &Program,
     map: &BTreeMap<String, analysis::Summary>,
+    cases: &[super::cases::Case],
 ) {
     let audit = args[1] == "audit";
     let names = args.get(3).map(std::slice::from_ref).unwrap_or(&p.order);
@@ -216,6 +217,19 @@ pub(super) fn run(
         fail(src, 0, "E031", "Unknown function");
     }
     let base = prove(src, p);
+    if !cases.is_empty() {
+        let name = &names[0];
+        super::cases::baseline(src, name, &base[name], cases);
+        if args[1] == "test" {
+            println!(
+                r#"{{"status":"passed","symbol":{},"cases":{}}}"#,
+                quote(name),
+                cases.len()
+            );
+            return;
+        }
+    }
+    let mut killed_by_test = 0;
     let mut reports = vec![];
     let mut remaining = TOTAL;
     let mut gate = true;
@@ -258,31 +272,39 @@ pub(super) fn run(
                         3
                     }
                 }
-                Ok(changed) => match attempt(|| {
-                    base[name].compare(src, name, f.return_keyword, &changed[name])
-                }) {
-                    Ok(()) => 1,
-                    Err(d)
-                        if code(&d) == "E012"
-                            && d.contains(r#""violated":"result equivalence""#) =>
-                    {
-                        // The solver emits only identifier-to-integer pairs here.
-                        let witness = d
-                            .split_once(r#""counterexample":"#)
-                            .and_then(|(_, s)| s.split_once('}'))
-                            .map_or_else(
-                                || quote("concrete defaults"),
-                                |(pairs, _)| format!("{pairs}}}"),
-                            );
-                        extra = format!(r#","witness":{witness}"#);
-                        survivors.push(alt.text.clone());
-                        2
+                Ok(changed) => {
+                    if let Some(line) = super::cases::check(&text, name, &changed[name], cases) {
+                        killed_by_test += 1;
+                        extra = format!(r#","case_line":{line}"#);
+                        0
+                    } else {
+                        match attempt(|| {
+                            base[name].compare(src, name, f.return_keyword, &changed[name])
+                        }) {
+                            Ok(()) => 1,
+                            Err(d)
+                                if code(&d) == "E012"
+                                    && d.contains(r#""violated":"result equivalence""#) =>
+                            {
+                                // The solver emits only identifier-to-integer pairs here.
+                                let witness = d
+                                    .split_once(r#""counterexample":"#)
+                                    .and_then(|(_, s)| s.split_once('}'))
+                                    .map_or_else(
+                                        || quote("concrete defaults"),
+                                        |(pairs, _)| format!("{pairs}}}"),
+                                    );
+                                extra = format!(r#","witness":{witness}"#);
+                                survivors.push(alt.text.clone());
+                                2
+                            }
+                            Err(d) => {
+                                extra = format!(r#","diagnostic":{d}"#);
+                                3
+                            }
+                        }
                     }
-                    Err(d) => {
-                        extra = format!(r#","diagnostic":{d}"#);
-                        3
-                    }
-                },
+                }
             };
             counts[outcome] += 1;
             totals[outcome] += 1;
@@ -340,8 +362,16 @@ pub(super) fn run(
     } else {
         format!("{:.6}", rejected as f64 / (rejected + survived) as f64)
     };
+    let tests = if cases.is_empty() {
+        String::new()
+    } else {
+        format!(
+            r#","cases":{},"killed_by_test":{killed_by_test}"#,
+            cases.len()
+        )
+    };
     let report = format!(
-        r#"{{"gate":{gate},"skipped_symbols":{skipped},"rejected":{rejected},"equivalent":{equivalent},"survived":{survived},"unknown":{unknown},"score":{score},"reports":[{}]}}"#,
+        r#"{{"gate":{gate}{tests},"skipped_symbols":{skipped},"rejected":{rejected},"equivalent":{equivalent},"survived":{survived},"unknown":{unknown},"score":{score},"reports":[{}]}}"#,
         reports.join(",")
     );
     if !gate && args[1] == "mutation-gate" {
