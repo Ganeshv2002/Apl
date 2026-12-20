@@ -161,85 +161,8 @@ def edit(compiler,path,patch,apply=False):
 
 
 def audit(compiler,source,symbol):
-    """A surviving alternative counts only with a proved behavioral difference."""
-    call(compiler,'check',source)
-    card=call(compiler,'deps',source,symbol)
-    fn=next(f for f in call(compiler,'ir',source)['functions'] if f['name']==symbol)
-    offset=card['return_keyword']
-    prefix=source[:offset]+b'ensures result '
-    line=prefix.count(b'\n')+1
-    column=len(prefix.rsplit(b'\n',1)[-1].decode())+1
-    ty=card['returns']
-    probes=['0','1'] if ty=='Int' else [ty+'(0)',ty+'(1)']
-    probes.extend(fn['params'])
-    probes.extend(b[0] for group in fn['groups'] for b in group if '.' not in b[0])
-    observations=[]
-    for expr in dict.fromkeys(probes):
-        record={'alternative':expr}
-        observations.append(record)
-        try:
-            mutant=candidate(compiler,source,{symbol:expr})
-            call(compiler,'check',mutant)
-        except ValueError as error:
-            detail=json.loads(str(error))
-            record['status']='rejected' if detail['code'] in ('E011','E012','E033') else 'unknown'
-            record['code']=detail['code']
-            continue
-        # Require a counterexample specifically at this added postcondition.
-        probe=prefix+b'== '+expr.encode()+b'\n'+source[offset:]
-        try:
-            call(compiler,'check',probe)
-            record['status']='equivalent'
-        except ValueError as error:
-            detail=json.loads(str(error))
-            if (detail.get('code'),detail.get('line'),detail.get('column'))==('E012',line,column):
-                record['status']='survived'
-                record['witness']=detail.get('counterexample','concrete defaults')
-            else:
-                record['status']='unknown'
-    verdict='weak' if any(r['status']=='survived' for r in observations) else (
-        'inconclusive' if any(r['status']=='unknown' for r in observations) else 'no-witness')
-    result=dict(symbol=symbol,verdict=verdict,probes=observations)
-    if verdict=='weak':
-        survivors=[r['alternative'] for r in observations if r['status']=='survived']
-        result['suggestions']=suggest(compiler,source,symbol,card,fn,survivors)
-        result['actionable']=bool(result['suggestions'])
-        if not result['suggestions']:
-            result['note']='No simple stronger clause found. Add an exact ensures or an independent test if the alternatives matter.'
-    return result
-
-
-def suggest(compiler,source,symbol,card,fn,survivors):
-    """Stronger ensures clauses that the current code proves and that reject surviving mutants."""
-    start,end=card['return_bytes']
-    calculation=source[start:end].decode()
-    candidates=[]
-    if card['returns']=='Int':
-        candidates.append('result >= 0')
-        for p in fn['params']:
-            if '.' not in p:
-                candidates.extend([f'result <= {p}',f'result >= {p}'])
-    candidates.append(f'result == {calculation}')
-    found=[]
-    for clause in dict.fromkeys(candidates):
-        try:
-            strengthened=insert_clauses(compiler,source,symbol,'ensures',[clause])
-            call(compiler,'check',strengthened)
-        except ValueError:
-            continue
-        kills=[]
-        for alternative in survivors:
-            try:
-                call(compiler,'check',candidate(compiler,strengthened,{symbol:alternative}))
-            except ValueError:
-                kills.append(alternative)
-        if kills:
-            entry=dict(ensures=clause,rejects=kills)
-            if clause.startswith('result == '):
-                entry['caution']='Restates the implementation. Pair it with an independent test.'
-            found.append(entry)
-    found.sort(key=lambda e:(-len(e['rejects']),'caution' in e))
-    return found[:3]
+    """Use the compiler's proof-backed mutation and suggestion engine."""
+    return call(compiler,'audit',source,symbol)
 
 
 def main():

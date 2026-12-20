@@ -69,3 +69,37 @@ class NativeProofs(unittest.TestCase):
         src = 'fn cap() -> Int { return 4 } fn main() -> Int { ensures result <= cap() return 3 }'
         changed.write_text(src.replace('return 4','return 5'))
         self.assertEqual(self.query('preserve',src,changed,fail=True)['code'],'E012')
+
+    def test_mutation_gate(self):
+        source = Path('examples/invoice.apl').read_text()
+        result = self.query('mutation-gate',source,'due')
+        self.assertTrue(result['gate'])
+        self.assertEqual((result['score'],result['equivalent']),(1,1))
+        self.assertTrue({'condition','operator','boundary'} <=
+                        {p['family'] for p in result['reports'][0]['probes']})
+        weak = Path('examples/functions.apl').read_text()
+        report = self.query('mutation-gate',weak,'savings',fail=True)
+        self.assertFalse(report['gate'])
+        zero = report['reports'][0]['probes'][0]
+        self.assertEqual(zero['status'],'survived')
+        self.assertGreaterEqual(zero['witness']['pay'],20)
+        self.assertTrue(self.query('audit',weak,'savings')['actionable'])
+
+    def test_mutation_checks_transitive_callers_and_safety(self):
+        src = ('fn a() -> Int { return 2 } fn b() -> Int { return a() } '
+               'fn main() -> Int { ensures result == 2 return b() }')
+        info = self.query('mutate',src,'a')
+        self.assertTrue(info['gate'])
+        self.assertEqual(info['reports'][0]['probes'][0]['diagnostic']['symbol'],'main')
+        self.assertEqual(self.query('mutate',src.replace('== 2','== 3'),fail=True)['code'],'E012')
+        info = self.query('mutate','fn main() -> Int { return 2 * 0 }')
+        self.assertIn('E007',[p.get('code') for p in info['reports'][0]['probes']])
+
+    def test_mutation_limits(self):
+        src = 'fn main() -> Int { ensures result == 0 return ' + '+'.join(['0']*35) + ' }'
+        info = self.query('mutation-gate',src,fail=True)
+        self.assertTrue(info['reports'][0]['truncated'])
+        self.assertEqual(info['reports'][0]['verdict'],'inconclusive')
+        source = 'domain Money fn f(x: Int) -> Money { return Money(1) } fn main() -> Int { return Int(f(2)) }'
+        info = self.query('mutation-gate',source,'f',fail=True)
+        self.assertGreater(info['unknown'],0)

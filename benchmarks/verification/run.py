@@ -1,6 +1,5 @@
 """Interleave fresh processes on a fixed verification and mutation workload."""
 import json
-from pathlib import Path
 import statistics
 import subprocess
 import sys

@@ -53,3 +53,57 @@ the first binary built at 444b338. In nine alternating trials after a
 warmup, median check took 25.131 ms before and 23.353 ms after. Modular
 took 29.942 ms and goals 28.739 ms. The small workload includes a fallback.
 Timings on a shared host do not establish a speedup.
+
+## Mutation testing
+
+```sh
+build/aplc audit examples/functions.apl savings
+build/aplc mutate examples/functions.apl
+build/aplc mutation-gate examples/invoice.apl due
+```
+
+All three commands first verify the original and never write edits.
+Audit provides simple result substitutions and proposes up to three
+stronger clauses that prove on the original and reject one or more
+survivors. Exact restatements carry a caution. The existing Python audit
+command forwards to this compiler command. Mutation testing additionally
+changes arithmetic, min/max, boundary values, comparison strictness and
+equality inside the selected return expression. Omitting the symbol tests
+all functions. Each probe changes one expression and rechecks the function
+and its transitive callers, including their invariants.
+
+- **rejected** means a safety or contract check failed, possibly in a caller.
+  The diagnostic refers to the mutated source. The legacy audit also counts
+  E033 type errors as rejections. Extended testing treats these as unknown.
+- **equivalent** means equality was established for the selected function
+  on its valid inputs. This includes identical substitutions.
+- **survived** means the mutant verified and the solver or concrete evaluator
+  witnessed a different result. Review the witness against intended behaviour.
+- **unknown** includes unsupported mutations and inconclusive proofs.
+
+The score divides rejections by rejections plus survivors and is null for
+an empty denominator. Inspect the counts alongside the score. The gate
+exits 1 with JSON on stderr for survivors, unknowns, empty probe sets or
+incomplete coverage (64 probes per symbol and 512 per run). Mutate and
+audit return findings on stdout. A passing gate covers only these probes.
+It cannot guarantee completeness of the specification or replace
+independently authored tests. No files or test commands supplied by an
+agent are executed by these operations.
+
+### Audit measurements
+
+On the same host, [seven paired trials](../benchmarks/verification/mutations.json)
+of the savings audit took a median 541.158 ms using the original Python
+orchestrator and 129.665 ms using native audit. Both responses used 128
+o200k_base tokens including the trailing newline. The
+[first native version](../benchmarks/verification/verbose.json) used 145.
+The harness checks agreement on probes, statuses and suggestions. The
+extended tests found five survivors for savings and none for invoice.due.
+These are local process times and response tokens. They do not measure an
+agent's total generation or acceptance cost.
+
+Run with tiktoken 0.14.0 and the old script and compiler from 444b338.
+
+```sh
+python3 benchmarks/verification/mutations.py build/old-agent.py build/before build/aplc
+```
