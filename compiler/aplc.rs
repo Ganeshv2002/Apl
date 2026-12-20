@@ -1,5 +1,9 @@
 // Native build path for APL's integer grammar. apl.py is the reference interpreter.
 mod proof;
+mod verification;
+mod mutation;
+mod cases;
+mod replay;
 mod frontend;
 mod ir;
 mod backend;
@@ -48,6 +52,17 @@ fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Sess
     let program=frontend::parse(&src);
     let summaries=analysis::analyze(&src,&program);
     match args[1].as_str() {
+        "bounds"=>{domains::bounds(&src,&program,&args[3..]);return Ok(());}
+        "double-check"|"smt"=>{replay::run(&src,&program,args[1]=="smt");return Ok(());}
+        "test-binary"=>return cases::binary(args,&src,&program),
+        "audit"|"mutate"|"mutation-summary"|"mutation-gate"|"test"=>{
+            let cases=if args.len()==5 {cases::read(&args[4])?} else {vec![]};
+            mutation::run(args,&src,&program,&summaries,&cases);
+            return Ok(());
+        }
+        "spec"|"goals"|"modular"|"preserve"|"equivalent"=>{
+            return verification::command(args,&src,&program,&summaries);
+        }
         "rename"=>{print!("{}",frontend::rename(&src,&program,&args[3],&args[4]));return Ok(());}
         "ir"=>{println!("{}",analysis::dump(&program));return Ok(());}
         "spans"=>{
@@ -259,6 +274,13 @@ fn main() -> std::io::Result<()> {
             std::io::stdout().flush()?;
         }
     } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
+              (args.len()==5 && args[1]=="test") ||
+              (args.len()==4 && args[1]=="test-binary") ||
+              ((3..=5).contains(&args.len()) && matches!(args[1].as_str(),"mutate"|"mutation-summary"|"mutation-gate")) ||
+              (args.len()==6 && args[1]=="bounds") ||
+              (args.len()==4 && args[1]=="audit") ||
+              (args.len()==3 && matches!(args[1].as_str(),"goals"|"modular"|"spec"|"smt"|"double-check")) ||
+              (args.len()==4 && matches!(args[1].as_str(),"spec"|"equivalent"|"preserve")) ||
               ((4..=5).contains(&args.len()) && args[1]=="focus") ||
               ((4..=6).contains(&args.len()) && args[1]=="card") ||
               (args.len()>=4 && args[1]=="spans") ||
@@ -270,7 +292,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc bounds FILE DOMAIN LOW HIGH | aplc audit FILE SYMBOL | aplc test FILE SYMBOL CASES | aplc test-binary FILE CASES | aplc mutate|mutation-summary|mutation-gate FILE [SYMBOL [CASES]] | aplc spec FILE [SYMBOL] | aplc goals|modular|smt|double-check FILE | aplc preserve|equivalent OLD NEW | aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

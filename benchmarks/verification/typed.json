@@ -1,0 +1,447 @@
+{
+  "domains/contribution/contribution": {
+    "summary": {
+      "ms": [
+        56.94,
+        49.212,
+        52.233,
+        53.143,
+        52.448,
+        48.298,
+        56.17
+      ],
+      "tokens": [
+        72,
+        72,
+        72,
+        72,
+        72,
+        72,
+        72
+      ],
+      "counts": {
+        "gate": true,
+        "rejected": 8,
+        "survived": 0,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 52.448,
+      "median_tokens": 72
+    },
+    "after": {
+      "ms": [
+        55.053,
+        59.322,
+        51.761,
+        47.714,
+        47.344,
+        52.126,
+        62.619
+      ],
+      "tokens": [
+        852,
+        852,
+        852,
+        852,
+        852,
+        852,
+        852
+      ],
+      "counts": {
+        "gate": true,
+        "rejected": 8,
+        "survived": 0,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 52.126,
+      "median_tokens": 852
+    },
+    "before": {
+      "ms": [
+        45.324,
+        67.468,
+        47.548,
+        48.449,
+        51.116,
+        53.083,
+        45.405
+      ],
+      "tokens": [
+        798,
+        798,
+        798,
+        798,
+        798,
+        798,
+        798
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 7,
+        "survived": 0,
+        "equivalent": 0,
+        "unknown": 1
+      },
+      "median_ms": 48.449,
+      "median_tokens": 798
+    }
+  },
+  "domains/contribution": {
+    "summary": {
+      "ms": [
+        60.75,
+        62.962,
+        56.79,
+        55.718,
+        57.117,
+        77.118,
+        65.613
+      ],
+      "tokens": [
+        125,
+        125,
+        125,
+        125,
+        125,
+        125,
+        125
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 8,
+        "survived": 4,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 60.75,
+      "median_tokens": 125
+    },
+    "after": {
+      "ms": [
+        70.643,
+        63.459,
+        60.793,
+        55.998,
+        51.93,
+        60.751,
+        66.505
+      ],
+      "tokens": [
+        977,
+        977,
+        977,
+        977,
+        977,
+        977,
+        977
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 8,
+        "survived": 4,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 60.793,
+      "median_tokens": 977
+    },
+    "before": {
+      "ms": [
+        57.954,
+        50.125,
+        51.521,
+        43.481,
+        45.098,
+        94.264,
+        53.537
+      ],
+      "tokens": [
+        953,
+        953,
+        953,
+        953,
+        953,
+        953,
+        953
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 7,
+        "survived": 2,
+        "equivalent": 0,
+        "unknown": 3
+      },
+      "median_ms": 51.521,
+      "median_tokens": 953
+    }
+  },
+  "workflow/status": {
+    "summary": {
+      "ms": [
+        63.569,
+        57.798,
+        57.116,
+        64.366,
+        58.387,
+        57.245,
+        60.835
+      ],
+      "tokens": [
+        156,
+        156,
+        156,
+        156,
+        156,
+        156,
+        156
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 10,
+        "survived": 4,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 58.387,
+      "median_tokens": 156
+    },
+    "after": {
+      "ms": [
+        70.989,
+        66.113,
+        70.161,
+        63.475,
+        56.991,
+        62.032,
+        64.946
+      ],
+      "tokens": [
+        1285,
+        1285,
+        1285,
+        1285,
+        1285,
+        1285,
+        1285
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 10,
+        "survived": 4,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 64.946,
+      "median_tokens": 1285
+    },
+    "before": {
+      "ms": [
+        70.568,
+        69.318,
+        101.011,
+        63.405,
+        57.907,
+        66.864,
+        58.916
+      ],
+      "tokens": [
+        1369,
+        1369,
+        1369,
+        1369,
+        1369,
+        1369,
+        1369
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 10,
+        "survived": 4,
+        "equivalent": 0,
+        "unknown": 2
+      },
+      "median_ms": 66.864,
+      "median_tokens": 1369
+    }
+  },
+  "invoice/due": {
+    "summary": {
+      "ms": [
+        48.693,
+        47.196,
+        51.715,
+        50.758,
+        46.161,
+        60.552,
+        99.522
+      ],
+      "tokens": [
+        71,
+        71,
+        71,
+        71,
+        71,
+        71,
+        71
+      ],
+      "counts": {
+        "gate": true,
+        "rejected": 6,
+        "survived": 0,
+        "equivalent": 1,
+        "unknown": 0
+      },
+      "median_ms": 50.758,
+      "median_tokens": 71
+    },
+    "after": {
+      "ms": [
+        51.135,
+        45.159,
+        45.026,
+        50.893,
+        46.838,
+        50.462,
+        69.947
+      ],
+      "tokens": [
+        697,
+        697,
+        697,
+        697,
+        697,
+        697,
+        697
+      ],
+      "counts": {
+        "gate": true,
+        "rejected": 6,
+        "survived": 0,
+        "equivalent": 1,
+        "unknown": 0
+      },
+      "median_ms": 50.462,
+      "median_tokens": 697
+    },
+    "before": {
+      "ms": [
+        46.622,
+        51.756,
+        44.049,
+        53.36,
+        45.806,
+        44.043,
+        53.613
+      ],
+      "tokens": [
+        697,
+        697,
+        697,
+        697,
+        697,
+        697,
+        697
+      ],
+      "counts": {
+        "gate": true,
+        "rejected": 6,
+        "survived": 0,
+        "equivalent": 1,
+        "unknown": 0
+      },
+      "median_ms": 46.622,
+      "median_tokens": 697
+    }
+  },
+  "functions/savings": {
+    "summary": {
+      "ms": [
+        69.729,
+        64.035,
+        67.903,
+        60.259,
+        77.48,
+        61.479,
+        67.868
+      ],
+      "tokens": [
+        92,
+        92,
+        92,
+        92,
+        92,
+        92,
+        92
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 1,
+        "survived": 5,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 67.868,
+      "median_tokens": 92
+    },
+    "after": {
+      "ms": [
+        54.62,
+        60.74,
+        58.449,
+        61.42,
+        104.942,
+        67.842,
+        59.341
+      ],
+      "tokens": [
+        269,
+        269,
+        269,
+        269,
+        269,
+        269,
+        269
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 1,
+        "survived": 5,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 60.74,
+      "median_tokens": 269
+    },
+    "before": {
+      "ms": [
+        59.275,
+        57.579,
+        63.244,
+        53.817,
+        53.606,
+        53.648,
+        66.842
+      ],
+      "tokens": [
+        269,
+        269,
+        269,
+        269,
+        269,
+        269,
+        269
+      ],
+      "counts": {
+        "gate": false,
+        "rejected": 1,
+        "survived": 5,
+        "equivalent": 0,
+        "unknown": 0
+      },
+      "median_ms": 57.579,
+      "median_tokens": 269
+    }
+  }
+}

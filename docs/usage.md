@@ -213,6 +213,8 @@ Steps apply in the table's order. The whole candidate must pass a clean check, o
 
 ### Weak-contract audit
 
+See [native verification](native-verification.md) for proof goals, modular checks, edit gates, and the native `aplc audit`, `aplc mutate` and `aplc mutation-gate` commands.
+
 Run `python3 tools/agent.py audit examples/functions.apl savings`. The tool checks the original, then tries zero, one, parameters and scalar locals as replacement results. A weak finding requires a verified alternative and a counterexample to equality with the original. The audit never edits the file. No-witness only means these probes did not expose a difference. A caller constraint can reject a mutant that a helper alone would permit. Unsupported or inconclusive checks remain unknown. Review the verdict in JSON, since a completed audit exits successfully even for weak contracts. A weak verdict includes up to three `suggestions`: `ensures` clauses that the current code proves and that reject the surviving alternatives, with the alternatives each one rejects. `actionable` is false when none were found. A suggestion that restates the implementation carries a caution. Pair it with an independent test.
 
 ## Nominal integer domains

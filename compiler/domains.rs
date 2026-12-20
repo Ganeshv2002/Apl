@@ -77,6 +77,10 @@ impl Scope<'_> {
 }
 
 pub fn validate(src:&str,p:&Program,f:&Function) {
+    checked_scope(src,p,f);
+}
+
+fn checked_scope<'a>(src:&'a str,p:&'a Program,f:&Function)->Scope<'a> {
     let names=f.params.iter().map(|(n,_)|n.clone()).zip(parameters(f,p)).collect();
     let mut scope=Scope{src,program:p,names};
     for group in &f.groups {
@@ -90,4 +94,23 @@ pub fn validate(src:&str,p:&Program,f:&Function) {
     same(src,f.result.pos,&f.returns,&scope.infer(&f.result));
     scope.names.insert("result".into(),f.returns.clone());
     for post in &f.ensures {scope.predicate(post);}
+    scope
 }
+
+// Reuse the checked types, including flattened record parameters and locals.
+// A nominal unit mix-up is a useful executable fault when made explicit.
+// Error tags have no legal conversion to or from an integer.
+pub(super) fn substitutions<'a>(src:&'a str,p:&'a Program,f:&'a Function)
+    -> impl Fn(&str)->Option<String> + 'a {
+    let scope=checked_scope(src,p,f);
+    move |name| {
+        let from=&scope.names[name];
+        let to=&f.returns;
+        if from==to {return Some(name.to_string());}
+        if p.errors.contains_key(from) || p.errors.contains_key(to) {return None;}
+        let raw=if from=="Int" {name.to_string()} else {format!("Int({name})")};
+        Some(if to=="Int" {raw} else {format!("{to}({raw})")})
+    }
+}
+
+include!("ranges.rs");

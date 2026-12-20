@@ -4,6 +4,7 @@ use std::collections::{BTreeMap,BTreeSet};
 use super::{fail,proof::Proof};
 
 pub struct Program {
+    pub domains:BTreeSet<String>,
     pub errors:BTreeMap<String,Vec<String>>,
     pub order: Vec<String>,
     pub functions: BTreeMap<String, Function>,
@@ -96,11 +97,18 @@ impl Function {
 // Reconstruct obligations from resolved names. Reuse exactly the same IR
 // that reaches the emitter, including branch boundaries and fold order.
 pub fn lower(src:&str,f:&Function,prior:&BTreeMap<String,Proof>)->Proof {
-    struct Lower<'a> { src:&'a str, prior:&'a BTreeMap<String,Proof>, p:Proof }
+    lower_with(src,f,prior,None)
+}
+
+// Only the domain gate attaches additional assertions. They never become
+// assumptions at callers or entries in the ordinary proof cache.
+pub(super) fn lower_with(src:&str,f:&Function,prior:&BTreeMap<String,Proof>,
+                         range:Option<&super::domains::Range>)->Proof {
+    struct Lower<'a> { range:Option<&'a super::domains::Range<'a>>, src:&'a str, prior:&'a BTreeMap<String,Proof>, p:Proof }
     impl Lower<'_> {
         fn expr(&mut self,e:&Int)->usize {
             let pos=e.pos;
-            match &e.kind {
+            let value=match &e.kind {
                 Kind::Literal(n)=>self.p.number(pos,*n),
                 Kind::Convert(_,value)=>self.expr(value),
                 Kind::Read(k)=>self.p.names[k],
@@ -128,7 +136,11 @@ pub fn lower(src:&str,f:&Function,prior:&BTreeMap<String,Proof>)->Proof {
                     }
                     id
                 }
+            };
+            if let Some(range)=self.range {
+                range.expression(&mut self.p,e,value);
             }
+            value
         }
         fn contracts(&mut self,cs:&[Predicate],post:bool) {
             for c in cs {
@@ -137,7 +149,7 @@ pub fn lower(src:&str,f:&Function,prior:&BTreeMap<String,Proof>)->Proof {
             }
         }
     }
-    let mut l=Lower{src,prior,p:Proof::default()};
+    let mut l=Lower{src,prior,range,p:Proof::default()};
     for (key,pos) in &f.params {
         let id=l.p.input(*pos,key,0);
         l.p.names.insert(key.clone(),id);
@@ -150,6 +162,7 @@ pub fn lower(src:&str,f:&Function,prior:&BTreeMap<String,Proof>)->Proof {
         l.p.names.insert(b.name.clone(),id);
     }
     l.contracts(&f.requires,false);
+    if let Some(r)=range {r.parameters(&mut l.p,f);}
     l.p.begin_post();
     l.contracts(&f.ensures,true);
     l.p.end_post();

@@ -1,0 +1,6 @@
+# salary in cents, rate in basis points => contribution in cents
+0 10000 => 0
+10000 0 => 0
+9999 500 => 499
+10005 500 => 500
+100000000 10000 => 100000000

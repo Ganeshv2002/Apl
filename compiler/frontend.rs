@@ -46,7 +46,7 @@ pub(super) fn parse_project(src:&str, cuts:&[usize]) -> Program {
         if done {break;}
     }
     parser.take("");
-    Program { errors:parser.errors, order, functions: parser.functions, records: parser.records }
+    Program { domains:parser.domains, errors:parser.errors, order, functions: parser.functions, records: parser.records }
 }
 
 fn lexer(src:&str)->Parser<'_> {
