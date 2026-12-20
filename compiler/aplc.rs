@@ -4,6 +4,7 @@ mod frontend;
 mod ir;
 mod backend;
 mod cache;
+mod card;
 mod analysis;
 mod domains;
 mod invariants;
@@ -27,7 +28,9 @@ fn quote(s:&str) -> String {
     for c in s.chars() {
         match c {
             '"' | '\\' => {out.push('\\'); out.push(c);}
-            c if c<' ' => out.push_str(&format!("\\u{:04x}",c as u32)),
+            '\n'=>out.push_str("\\n"), '\r'=>out.push_str("\\r"), '\t'=>out.push_str("\\t"),
+            '\x08'=>out.push_str("\\b"), '\x0c'=>out.push_str("\\f"),
+            c if c<' '  => out.push_str(&format!("\\u{:04x}",c as u32)),
             _ => out.push(c),
         }
     }
@@ -40,6 +43,7 @@ fn quote(s:&str) -> String {
 type Cache = BTreeMap<String,Vec<String>>;
 
 fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()> {
+    if args[1]=="card" {return card::lookup(args);}
     let src = fs::read_to_string(&args[2])?;
     let program=frontend::parse(&src);
     let summaries=analysis::analyze(&src,&program);
@@ -215,6 +219,7 @@ fn main() -> std::io::Result<()> {
             std::io::stdout().flush()?;
         }
     } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
+              ((4..=6).contains(&args.len()) && args[1]=="card") ||
               (args.len()==4 && args[1]=="deps") ||
               (args.len()==5 && args[1]=="rename") ||
               (args.len()==5 && matches!(args[1].as_str(),"build"|"trace-build") && args[3]=="-o") {
@@ -223,7 +228,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc card FILE SYMBOL [LEVEL [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

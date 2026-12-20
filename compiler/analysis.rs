@@ -78,13 +78,12 @@ pub fn analyze(src:&str,p:&Program)->BTreeMap<String,Summary> {
     map
 }
 
-fn strings<'a>(values:impl IntoIterator<Item=&'a String>)->String {
+pub(super) fn strings<'a>(values:impl IntoIterator<Item=&'a String>)->String {
     format!("[{}]",values.into_iter().map(|n|quote(n)).collect::<Vec<_>>().join(","))
 }
 
-pub fn deps(src:&str, p:&Program, map:&BTreeMap<String,Summary>, symbol:&str)->String {
-    let Some(f)=p.functions.get(symbol) else {fail(src,0,"E031","Unknown function");};
-    let info=&map[symbol];
+pub(super) fn impact(p:&Program,map:&BTreeMap<String,Summary>,symbol:&str)->(BTreeSet<String>,BTreeSet<String>) {
+    let f=&p.functions[symbol];
     let mut affected=BTreeSet::new();
     let mut pending=vec![symbol.to_string()];
     while let Some(n)=pending.pop() {
@@ -95,13 +94,25 @@ pub fn deps(src:&str, p:&Program, map:&BTreeMap<String,Summary>, symbol:&str)->S
     while let Some(n)=pending.pop() {
         if dependencies.insert(n.clone()) {pending.extend(p.functions[&n].calls.iter().cloned());}
     }
+    (dependencies,affected)
+}
+
+pub(super) fn contracts(src:&str,f:&Function)->String {
     let contracts=f.requires.iter().chain(&f.ensures)
         .map(|c|quote(&src[c.span.clone()])).collect::<Vec<_>>().join(",");
+    format!("[{contracts}]")
+}
+
+pub fn deps(src:&str, p:&Program, map:&BTreeMap<String,Summary>, symbol:&str)->String {
+    let Some(f)=p.functions.get(symbol) else {fail(src,0,"E031","Unknown function");};
+    let info=&map[symbol];
+    let (dependencies,affected)=impact(p,map,symbol);
+    let contracts=contracts(src,f);
     let captures=info.captures.iter().map(strings).collect::<Vec<_>>().join(",");
     let line=src[..f.start].matches('\n').count()+1;
     format!(concat!(r#"{{"schema":1,"symbol":{},"line":{},"bytes":[{},{}],"parameters":{},"returns":{},"#,
         r#""calls":{},"callers":{},"dependencies":{},"recheck":{},"effects":{},"captures":[{}],"ownership":"immutable-copy","#,
-        r#""return_keyword":{},"return_bytes":[{},{}],"signature":{},"contracts":[{}],"context":{{{}}},"verification":"not-run"}}"#),
+        r#""return_keyword":{},"return_bytes":[{},{}],"signature":{},"contracts":{},"context":{{{}}},"verification":"not-run"}}"#),
         quote(symbol),line,f.start,f.end,strings(&f.types),quote(&f.returns),strings(&f.calls),strings(&info.callers),
         strings(&dependencies),strings(&affected),strings(&info.effects),captures,f.return_keyword,f.return_span.start,f.return_span.end,quote(&f.signature),contracts,f.metadata)
 }

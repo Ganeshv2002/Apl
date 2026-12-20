@@ -91,3 +91,8 @@ event sequence and integer result. Trace files must be new when recording. Use a
 trace and the same toolchain. A 10 second default deadline bounds stalled replays.
 Tracing and result caching are mutually exclusive. Instruction interleavings, kernel
 events and incomplete crash traces are outside this model.
+
+For direct native lookup use `build/aplc card FILE SYMBOL [LEVEL [BYTES]]`.
+Defaults are level 2 and 2048 bytes. The Python context command forwards
+to this path. The existing `aplc context FILE` still lists all functions.
+A card reports analyzed source, never proof of correctness.

@@ -129,8 +129,12 @@ def main():
             with tempfile.TemporaryDirectory() as tmp:
                 result = execution.execute(args.path, source, compiler, build, Path(tmp), args)
         elif args.action == 'context':
-            source, locations = project.load(compiler, args.path)
-            result = context(compiler, source, args.symbol, args.level, args.bytes, locations[args.symbol])
+            proc = subprocess.run([compiler, 'card', args.path, args.symbol,
+                                   str(args.level), str(args.bytes)], capture_output=True)
+            if proc.returncode:
+                raise ValueError(proc.stderr.decode().strip())
+            sys.stdout.buffer.write(proc.stdout)
+            return 0
         else:
             source, _ = project.load(compiler, args.path)
             execution.policy(args.path)
