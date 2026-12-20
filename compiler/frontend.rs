@@ -214,7 +214,8 @@ impl<'a> Parser<'a> {
 
                 let no=self.expr(1,depth+1);
                 self.take("}");
-                lower_condition(pos,test,yes,no)
+                let mut size=0;
+                lower_condition(self.src,pos,test,yes,no,&mut size)
             }
             "min"|"max" => {
                 self.take("(");
@@ -237,6 +238,8 @@ impl<'a> Parser<'a> {
                 self.take(")");
                 let lit=|v:i64| Int{pos,kind:Kind::Literal(v)};
                 let test=|op:&str,left:Int,right:Int| Box::new(Predicate{pos,span:pos..self.previous_end,op:op.into(),left,right});
+                let mut size=0;
+                for v in [&n,&d,&fallback] {charge(self.src,pos,&mut size,v);}
                 let quotient=Int::binary(pos,"/",n.clone(),d.clone());
                 let raw=Int{pos,kind:Kind::Convert("Int".into(),Box::new(n))};
                 let minus_one=Int{pos,kind:Kind::Select(test("==",d.clone(),lit(-1)),Box::new(fallback.clone()),Box::new(quotient.clone()))};
@@ -331,18 +334,23 @@ impl<'a> Parser<'a> {
 
     // if-condition grammar: comparisons joined by && (binds tighter) and ||.
     fn condition(&mut self, depth: usize) -> Condition {
-        let mut any=self.conjunction(depth);
+        let mut count=0;
+        let mut any=self.conjunction(depth,&mut count);
         while self.token=="||" {
             self.advance();
-            any=Condition::Or(Box::new(any),Box::new(self.conjunction(depth)));
+            any=Condition::Or(Box::new(any),Box::new(self.conjunction(depth,&mut count)));
         }
         any
     }
 
-    fn conjunction(&mut self, depth: usize) -> Condition {
+    fn conjunction(&mut self, depth: usize,count:&mut usize) -> Condition {
+        *count+=1;
+        if *count>128 {fail(self.src,self.offset,"E009","Too many comparisons");}
         let start=self.offset;
         let mut all=Condition::Test(self.comparison(start,depth));
         while self.token=="&&" {
+            *count+=1;
+            if *count>128 {fail(self.src,self.offset,"E009","Too many comparisons");}
             self.advance();
             let start=self.offset;
             all=Condition::And(Box::new(all),Box::new(Condition::Test(self.comparison(start,depth))));
@@ -374,7 +382,7 @@ impl<'a> Parser<'a> {
         self.names.clear();
         self.objects.clear();
         self.lists.clear();
-        let keys = ["functionality","architecture","intent","business"];
+        let keys = ["functionality","architecture","intent","business","req"];
         let mut meta = std::collections::BTreeMap::new();
         if self.token == "context" {
             self.advance();
@@ -392,7 +400,12 @@ impl<'a> Parser<'a> {
                 meta.insert(field,&val[1..val.len()-1]);
                 self.advance();
             }
-            if meta.len()!=4 { fail(self.src,self.offset,"E015","Context needs all four fields"); }
+            if !meta.contains_key("intent") {fail(self.src,self.offset,"E015","Context needs intent");}
+            if let Some(req)=meta.get("req") {
+                if !req.bytes().all(|b|b.is_ascii_alphanumeric() || b"-._#".contains(&b)) {
+                    fail(self.src,self.offset,"E015","Invalid requirement ID");
+                }
+            }
             self.advance();
         }
         let first = self.offset;
@@ -546,16 +559,24 @@ pub(crate) enum Condition {
 
 // Lower && and || to nested branches with short-circuit evaluation. Branch
 // expressions are pure, so duplicating an arm only grows the proof.
-fn lower_condition(pos:usize,test:Condition,yes:Int,no:Int)->Int {
+fn lower_condition(src:&str,pos:usize,test:Condition,yes:Int,no:Int,size:&mut usize)->Int {
     match test {
         Condition::Test(p)=>Int{pos,kind:Kind::Select(Box::new(p),Box::new(yes),Box::new(no))},
         Condition::And(a,b)=>{
-            let inner=lower_condition(pos,*b,yes,no.clone());
-            lower_condition(pos,*a,inner,no)
+            charge(src,pos,size,&no);
+            let inner=lower_condition(src,pos,*b,yes,no.clone(),size);
+            lower_condition(src,pos,*a,inner,no,size)
         }
         Condition::Or(a,b)=>{
-            let inner=lower_condition(pos,*b,yes.clone(),no);
-            lower_condition(pos,*a,yes,inner)
+            charge(src,pos,size,&yes);
+            let inner=lower_condition(src,pos,*b,yes.clone(),no,size);
+            lower_condition(src,pos,*a,yes,inner,size)
         }
     }
+}
+
+
+fn charge(src:&str,pos:usize,size:&mut usize,value:&Int) {
+    value.walk(&mut |_| *size+=1);
+    if *size>4096 {fail(src,pos,"E009","Guard expansion too large. Bind intermediate values");}
 }

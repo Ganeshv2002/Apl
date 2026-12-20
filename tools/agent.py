@@ -79,6 +79,8 @@ def insert_clauses(compiler,source,name,keyword,clauses):
     """Add contract clauses in grammar order: requires before ensures before return."""
     if not isinstance(clauses,list) or not clauses or not all(isinstance(c,str) and c.strip() for c in clauses):
         raise ValueError(f'Expected a nonempty list of {keyword} clauses for {name}')
+    if any(re.search(r'\b(?:fn|requires|ensures|return|let|input|concurrent)\b|//', c) for c in clauses):
+        raise ValueError('Expected a predicate without declarations or comments')
     card=call(compiler,'deps',source,name)
     start,ret=card['bytes'][0],card['return_keyword']
     at=ret
@@ -101,7 +103,7 @@ def replace_function(compiler,source,name,text):
         raise ValueError(f'Expected a complete fn declaration for {name}')
     start,end=call(compiler,'deps',source,name)['bytes']
     updated=source[:start]+text.strip().encode()+source[end:]
-    if call(compiler,'deps',updated,name)['symbol']!=name:
+    if call(compiler,'deps',updated,name)['bytes']!=[start,start+len(text.strip().encode())]:
         raise ValueError(f'Replacement must still declare {name}')
     return updated
 
