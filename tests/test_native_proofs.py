@@ -102,7 +102,30 @@ class NativeProofs(unittest.TestCase):
         self.assertEqual(info['reports'][0]['verdict'],'inconclusive')
         source = 'domain Money fn f(x: Int) -> Money { return Money(1) } fn main() -> Int { return Int(f(2)) }'
         info = self.query('mutation-gate',source,'f',fail=True)
+        self.assertEqual(info['unknown'],0)
+        self.assertIn('Money(x)',[p['alternative'] for p in info['reports'][0]['probes']
+                                  if p['status']=='survived'])
+        # Swapping scalar * domain for scalar / domain remains unsupported.
+        unsupported = source.replace('return Money(1)','return 2 * Money(1)')
+        info = self.query('mutation-gate',unsupported,'f',fail=True)
         self.assertGreater(info['unknown'],0)
+
+    def test_typed_mutations(self):
+        src = Path('examples/domains/contribution.apl').read_text()
+        result = self.query('mutation-gate',src,'contribution')
+        self.assertEqual((result['rejected'],result['unknown']),(8,0))
+        converted = next(p for p in result['reports'][0]['probes'] if p['family']=='conversion')
+        self.assertEqual(converted['alternative'],'Cents(Int(rate))')
+        self.assertEqual(converted['code'],'E012')
+        main = self.query('mutation-gate',src,'main',fail=True)
+        self.assertEqual((main['survived'],main['unknown']),(4,0))
+        enum = self.query('mutate',Path('examples/workflow/status.apl').read_text())
+        self.assertEqual(enum['unknown'],0)
+        self.assertGreater(enum['survived'],0)
+        self.assertTrue(any(p['family']=='variant' for p in enum['reports'][0]['probes']))
+        mixed = 'domain Unit fn main() -> Int { let n = Unit(4) return 1 }'
+        result = self.query('mutate',mixed)
+        self.assertIn('Int(n)',[p['alternative'] for p in result['reports'][0]['probes']])
 
     def test_domain_invariant(self):
         src = Path('examples/domains/contribution.apl').read_text()
@@ -154,3 +177,27 @@ class NativeProofs(unittest.TestCase):
         src = ('fn divide(a: Int,b: Int) -> Int { requires b != 0 requires a >= 0 - 10 '
                'return a / b } fn main() -> Int { return divide(9,3) }')
         self.assertEqual(self.query('test',src,'divide',path)['cases'],2)
+
+    def test_mutation_summary_keeps_decisions(self):
+        for file, args in [('invoice',['due']),('domains/contribution',[]),
+                           ('functions',['savings','examples/verification/savings.cases']),
+                           ('functions',['savings'])]:
+            source = Path('examples/'+file+'.apl').read_text()
+            full = self.query('mutate',source,*args)
+            brief = self.query('mutation-summary',source,*args)
+            details = full.pop('reports')
+            reports = brief.pop('reports')
+            self.assertEqual(brief,full)
+            self.assertEqual(len(details),len(reports))
+            for detail, report in zip(details,reports):
+                for field in ('symbol','verdict','truncated'):
+                    self.assertEqual(report[field],detail[field])
+                for status in ('unknown','survived'):
+                    probes = [p for p in detail['probes'] if p['status']==status]
+                    self.assertEqual(report[status],len(probes))
+                    self.assertEqual([p for p in report['examples'] if p['status']==status],
+                                     probes[:1])
+        truncated = 'fn main() -> Int { ensures result == 0 return ' + '+'.join(['0']*35) + ' }'
+        brief = self.query('mutation-summary',truncated)
+        self.assertFalse(brief['gate'])
+        self.assertTrue(brief['reports'][0]['truncated'])

@@ -28,13 +28,14 @@ fn alternatives(
     let mut seen = BTreeSet::new();
     let mut truncated = false;
     let mut add = |text: String, family| {
+        if !seen.insert(text.clone()) {
+            return;
+        }
         if variants.len() >= limit {
             truncated = true;
             return;
         }
-        if seen.insert(text.clone()) {
-            variants.push(Alternative { text, family });
-        }
+        variants.push(Alternative { text, family });
     };
     if let Some(tags) = p.errors.get(&f.returns) {
         for tag in tags {
@@ -52,11 +53,22 @@ fn alternatives(
             );
         }
     }
+    let typed = extended.then(|| super::domains::substitutions(src, p, f));
+    let mut variable = |name: &str, family| {
+        if let Some(convert) = &typed {
+            if let Some(text) = convert(name) {
+                let kind = if text == name { family } else { "conversion" };
+                add(text, kind);
+            }
+        } else {
+            add(name.to_owned(), family);
+        }
+    };
     for (param, _) in &f.params {
-        add(param.clone(), "parameter");
+        variable(param, "parameter");
     }
     for b in f.groups.iter().flatten().filter(|b| !b.name.contains('.')) {
-        add(b.name.clone(), "binding");
+        variable(&b.name, "binding");
     }
     if extended {
         let mut swap = |pos: usize, from: &str, to: &str, family| {
@@ -212,6 +224,7 @@ pub(super) fn run(
     cases: &[super::cases::Case],
 ) {
     let audit = args[1] == "audit";
+    let brief = args[1] == "mutation-summary";
     let names = args.get(3).map(std::slice::from_ref).unwrap_or(&p.order);
     if names.iter().any(|n| !p.functions.contains_key(n)) {
         fail(src, 0, "E031", "Unknown function");
@@ -263,7 +276,7 @@ pub(super) fn run(
             }) {
                 Err(d) => {
                     extra = format!(r#","code":{}"#, quote(code(&d)));
-                    if !audit {
+                    if !audit && !brief {
                         extra.push_str(&format!(r#","diagnostic":{d}"#));
                     }
                     if killed(&d) || (audit && code(&d) == "E033") {
@@ -308,6 +321,11 @@ pub(super) fn run(
             };
             counts[outcome] += 1;
             totals[outcome] += 1;
+            // Selection affects presentation only. Count every probe before
+            // retaining one witness and one unknown per symbol.
+            if brief && (outcome < 2 || counts[outcome] > 1) {
+                continue;
+            }
             let status = ["rejected", "equivalent", "survived", "unknown"][outcome];
             let family = if audit {
                 String::new()
@@ -327,7 +345,14 @@ pub(super) fn run(
         } else {
             "no-witness"
         };
-        gate &= verdict == "no-witness" && !probes.is_empty();
+        gate &= verdict == "no-witness" && counts.iter().any(|&n| n > 0);
+        if brief {
+            reports.push(format!(
+                r#"{{"symbol":{},"verdict":"{verdict}","truncated":{truncated},"survived":{},"unknown":{},"examples":[{}]}}"#,
+                quote(name),counts[2],counts[3],probes.join(",")
+            ));
+            continue;
+        }
         let mut fields = String::new();
         if audit && !survivors.is_empty() {
             let options = suggestions(src, f, &survivors);

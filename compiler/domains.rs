@@ -97,4 +97,20 @@ fn checked_scope<'a>(src:&'a str,p:&'a Program,f:&Function)->Scope<'a> {
     scope
 }
 
+// Reuse the checked types, including flattened record parameters and locals.
+// A nominal unit mix-up is a useful executable fault when made explicit.
+// Error tags have no legal conversion to or from an integer.
+pub(super) fn substitutions<'a>(src:&'a str,p:&'a Program,f:&'a Function)
+    -> impl Fn(&str)->Option<String> + 'a {
+    let scope=checked_scope(src,p,f);
+    move |name| {
+        let from=&scope.names[name];
+        let to=&f.returns;
+        if from==to {return Some(name.to_string());}
+        if p.errors.contains_key(from) || p.errors.contains_key(to) {return None;}
+        let raw=if from=="Int" {name.to_string()} else {format!("Int({name})")};
+        Some(if to=="Int" {raw} else {format!("{to}({raw})")})
+    }
+}
+
 include!("ranges.rs");

@@ -187,3 +187,40 @@ took 54.826 ms (262 tokens), avoiding five equivalence checks. This tiny
 workload cannot predict performance on general software projects.
 Reproduce with `python3 benchmarks/verification/cases.py build/v3 build/aplc`
 where v3 is 469ad3b.
+
+## Type-aware probes and compact reports
+
+```sh
+build/aplc mutation-summary examples/domains/contribution.apl
+build/aplc mutate examples/domains/contribution.apl contribution
+build/aplc mutation-gate examples/domains/contribution.apl main examples/verification/contribution.cases
+build/aplc test-binary examples/domains/contribution.apl examples/verification/contribution.cases
+```
+
+Extended mutation commands reuse the compiler's nominal types. A replacement
+with a different numeric unit uses an explicit conversion such as
+`Cents(Int(rate))`. This simulates using a rate as a payment. Incompatible
+error tags cannot legally be cast, so the generator uses variants of the
+declared result type. Any generated probe that still fails type checking
+is unknown and prevents a passing gate. Audit retains its existing probes.
+
+**mutation-summary** accepts the same arguments as **mutate**. It runs
+every probe and reports the same gate, totals, score and truncation flags.
+For each symbol it shows at most the first survivor and first unknown.
+Inspect the JSON gate or run **mutation-gate** for a failing exit status.
+Use **mutate** for full diagnostics.
+
+In the contribution example all eight helper mutations fail verification.
+Four main mutations satisfy its weaker clauses. The five independent
+examples reject all four and pass on the compiled binary. The whole-file
+run without those examples continues to report a weak main contract.
+
+[Seven paired trials per query](../benchmarks/verification/typed.json)
+after warmup compared 755ef01 with both current modes. Across the five
+queries, summed median o200k_base response sizes were 4,086 tokens before,
+4,080 with full reports and 516 with summaries. Summed median elapsed
+times were 271.035, 289.067 and 290.211 ms respectively. The two current
+modes agreed on gate decisions and counts. The 87.4% token saving compares
+the current modes and only measures CLI output. These queries include both
+a single helper and its whole program. Reproduce with tiktoken 0.14.0 and
+`python3 benchmarks/verification/typed.py build/v4 build/aplc`.
