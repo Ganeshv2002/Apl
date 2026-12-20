@@ -109,6 +109,17 @@ def probe_source(new, old_fns, new_fns, copies, target):
         lines += [f'    {c}' for c in clauses]
         lines += [f'    ensures result == {PREFIX}{target}({args})', f'    return {target}({args})', '}']
         block.append('\n'.join(lines))
+    if target != 'main':
+        # Prove only what the comparison reaches: the target and its dependencies in the
+        # new program, the old copies it reaches, and the unchanged helpers those copies call.
+        old_reach = ({target} | set(old_fns[target]['card']['dependencies'])) & names
+        reach = {target} | set(new_fns[target]['card']['dependencies'])
+        for name in old_reach:
+            reach |= set(old_fns[name]['card']['dependencies']) - names
+        block = [rename(old_fns[n]['code'], names) for n in old_fns if n in old_reach and n != 'main'] + block[-1:]
+        kept = '\n\n'.join(new_fns[n]['code'] for n in new_fns if n in reach and n != 'main')
+        text = strip_ensures((kept + '\n\n').encode())
+        return text + ('\n\n'.join(block) + '\n\nfn main() -> Int {\n    return 0\n}\n').encode()
     text = strip_ensures(new)
     main_start = agent.call(agent.COMPILER, 'deps', text, 'main')['bytes'][0]
     inserted = ('\n\n'.join(block) + '\n\n').encode()
