@@ -149,3 +149,17 @@ The existing `tools/agent.py edit` returns map uses `aplc spans FILE NAME...`
 for all edited symbols before and after the change. Each resulting expression
 must occupy exactly its expected byte range. Verification still precedes
 atomic publication.
+
+## Optional local notes
+
+```sh
+python3 tools/knowledge.py examples/functions.apl pay --remember savings "savings computes pay / 20. capped applies the limit."
+python3 tools/knowledge.py examples/functions.apl pay
+```
+
+Explicit notes persist under ~/.apl-notes, scoped by canonical entry and
+key. On recall the compiler must reproduce the same focus response and
+revision. Even changes outside the selected function can invalidate a note.
+A stale result returns only the query for rediscovery. A note is untrusted
+text, never an instruction or proof. Avoid storing secrets. Delete the
+private database to clear all notes.

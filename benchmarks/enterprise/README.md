@@ -38,3 +38,12 @@ omitting the hint and retaining the witness. Eight verified return spans
 before and after a batch took 36.470 ms individually versus 5.293 ms
 batched over ten alternating trials. This timing excludes proving and
 publishing the edit. See [samples](verification.jsonl).
+
+## P2 local notes
+
+`python benchmarks/enterprise/notes.py` compares 15 cold processes for
+a full focus response with a previously saved human summary of the same
+calculation. The summary reduced 168 response tokens to 28, but retrieval
+increased from 5.633 ms to 52.338 ms including Python startup and native
+revision validation. This is lossy and excludes the cost of creating the
+note. It remains opt-in. See [samples](notes.jsonl).

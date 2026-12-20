@@ -91,3 +91,18 @@ class Enterprise(unittest.TestCase):
         self.assertEqual(edited,src.replace(b'/ 20',b'/ 5').replace(b'/ 100\n',b'/ 1000\n'))
         with self.assertRaises(ValueError):
             candidate(self.compiler,src,{'premium':'0 } fn escape() -> Int { return 1'})
+
+    def test_notes_fail_closed(self):
+        from tools.knowledge import request
+        def recall(**kw):
+            return request(self.compiler,self.path,'pay',home=self.path.parent,**kw)
+        self.assertEqual(recall()['status'],'missing')
+        with self.assertRaises(ValueError):
+            recall(query='absent',note='unverified')
+        self.assertEqual(recall(query='savings',note='one twentieth')['status'],'saved')
+        self.assertEqual(recall()['untrusted_note'],'one twentieth')
+        self.path.write_text(self.path.read_text().replace('/ 20','/ 19'))
+        self.assertEqual(recall(),dict(status='stale',query='savings'))
+        self.path.write_text('broken')
+        with self.assertRaises(subprocess.CalledProcessError):
+            recall()
