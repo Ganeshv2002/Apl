@@ -12,6 +12,36 @@ use std::{
     panic::{self, AssertUnwindSafe},
 };
 
+// Diagnostics contain only compiler-generated identifier -> i64 bindings.
+// Re-evaluate both sides at every claimed output witness before reporting it.
+pub(super) fn values(d: &str, proof: &Proof) -> Option<Vec<i64>> {
+    if let Some((_, rest)) = d.split_once(r#""counterexample":{"#) {
+        let (pairs, _) = rest.split_once('}')?;
+        let mut bindings = BTreeMap::new();
+        for pair in pairs.split(',').filter(|p| !p.is_empty()) {
+            let (k, v) = pair.split_once(':')?;
+            bindings.insert(k.trim_matches('"'), v.parse::<i64>().ok()?);
+        }
+        return proof
+            .inputs()
+            .iter()
+            .map(|(k, _)| bindings.get(k).copied())
+            .collect();
+    }
+    d.contains("Contract failed for concrete values")
+        .then(|| proof.inputs().iter().map(|(_, n)| *n).collect())
+}
+
+pub(super) fn witness(proof: &Proof, inputs: &[i64]) -> String {
+    let pairs = proof
+        .inputs()
+        .iter()
+        .zip(inputs)
+        .map(|((k, _), n)| format!("{}:{n}", quote(k)))
+        .collect::<Vec<_>>();
+    format!("{{{}}}", pairs.join(","))
+}
+
 pub(super) type Proofs = BTreeMap<String, Proof>;
 
 pub(super) fn attempt<T>(action: impl FnOnce() -> T) -> Result<T, String> {
@@ -138,6 +168,16 @@ pub(super) fn command(
     map: &BTreeMap<String, Summary>,
 ) -> io::Result<()> {
     match args[1].as_str() {
+        "unique" => {
+            let name = &args[3];
+            let Some(f) = p.functions.get(name) else {
+                fail(src, 0, "E031", "Unknown function")
+            };
+            let proofs = prove(src, p);
+            let tags = p.errors.get(&f.returns);
+            proofs[name].unique(src, name, f.return_keyword, tags.map(Vec::len));
+            println!(r#"{{"status":"unique","symbol":{}}}"#, quote(name));
+        }
         "modular" => println!("{}", modular(src, p)),
         "preserve" | "equivalent" => {
             let new = fs::read_to_string(&args[3])?;

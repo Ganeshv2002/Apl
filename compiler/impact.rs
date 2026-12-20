@@ -59,35 +59,7 @@ impl<'a> Revision<'a> {
     }
 }
 
-// Diagnostics contain only compiler-generated identifier -> i64 bindings.
-// Re-evaluate both sides at every claimed output witness before reporting it.
-fn values(d: &str, proof: &Proof) -> Option<Vec<i64>> {
-    if let Some((_, rest)) = d.split_once(r#""counterexample":{"#) {
-        let (pairs, _) = rest.split_once('}')?;
-        let mut bindings = BTreeMap::new();
-        for pair in pairs.split(',').filter(|p| !p.is_empty()) {
-            let (k, v) = pair.split_once(':')?;
-            bindings.insert(k.trim_matches('"'), v.parse::<i64>().ok()?);
-        }
-        return proof
-            .inputs()
-            .iter()
-            .map(|(k, _)| bindings.get(k).copied())
-            .collect();
-    }
-    d.contains("Contract failed for concrete values")
-        .then(|| proof.inputs().iter().map(|(_, n)| *n).collect())
-}
-
-fn witness(proof: &Proof, inputs: &[i64]) -> String {
-    let pairs = proof
-        .inputs()
-        .iter()
-        .zip(inputs)
-        .map(|((k, _), n)| format!("{}:{n}", quote(k)))
-        .collect::<Vec<_>>();
-    format!("{{{}}}", pairs.join(","))
-}
+use super::verification::{values, witness};
 
 fn compare(name: &str, a: &Revision, b: &Revision) -> (&'static str, String) {
     let unknown = || ("unknown", String::new());

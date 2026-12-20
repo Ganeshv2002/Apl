@@ -62,7 +62,7 @@ fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Sess
             mutation::run(args,&src,&program,&summaries,&cases);
             return Ok(());
         }
-        "spec"|"goals"|"modular"|"preserve"|"equivalent"=>{
+        "unique"|"spec"|"goals"|"modular"|"preserve"|"equivalent"=>{
             return verification::command(args,&src,&program,&summaries);
         }
         "rename"=>{print!("{}",frontend::rename(&src,&program,&args[3],&args[4]));return Ok(());}
@@ -283,7 +283,7 @@ fn main() -> std::io::Result<()> {
               (args.len()==6 && args[1]=="bounds") ||
               (args.len()==4 && args[1]=="audit") ||
               (args.len()==3 && matches!(args[1].as_str(),"goals"|"modular"|"spec"|"smt"|"double-check")) ||
-              (args.len()==4 && matches!(args[1].as_str(),"spec"|"equivalent"|"preserve")) ||
+              (args.len()==4 && matches!(args[1].as_str(),"unique"|"spec"|"equivalent"|"preserve")) ||
               ((4..=5).contains(&args.len()) && args[1]=="focus") ||
               ((4..=6).contains(&args.len()) && args[1]=="card") ||
               (args.len()>=4 && args[1]=="spans") ||
@@ -295,7 +295,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc impact OLD NEW [--brief] | aplc bounds FILE DOMAIN LOW HIGH | aplc audit FILE SYMBOL | aplc test FILE SYMBOL CASES | aplc test-binary FILE CASES | aplc mutate|mutation-summary|mutation-gate FILE [SYMBOL [CASES]] | aplc spec FILE [SYMBOL] | aplc goals|modular|smt|double-check FILE | aplc preserve|equivalent OLD NEW | aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc unique FILE SYMBOL | aplc impact OLD NEW [--brief] | aplc bounds FILE DOMAIN LOW HIGH | aplc audit FILE SYMBOL | aplc test FILE SYMBOL CASES | aplc test-binary FILE CASES | aplc mutate|mutation-summary|mutation-gate FILE [SYMBOL [CASES]] | aplc spec FILE [SYMBOL] | aplc goals|modular|smt|double-check FILE | aplc preserve|equivalent OLD NEW | aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())
