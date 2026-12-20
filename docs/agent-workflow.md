@@ -163,3 +163,26 @@ revision. Even changes outside the selected function can invalidate a note.
 A stale result returns only the query for rediscovery. A note is untrusted
 text, never an instruction or proof. Avoid storing secrets. Delete the
 private database to clear all notes.
+
+## Impact analysis before an edit
+
+```sh
+python3 tools/impact.py examples/impact/payroll.apl examples/impact/raise-cap.json
+python3 tools/impact.py examples/impact/payroll.apl examples/impact/refactor-cap.json
+```
+
+The patch uses the `tools/agent.py edit` format, and the file on disk does not change.
+
+For each changed function and every transitive caller, the tool places the old version beside the new one. It adds a probe asserting that both return the same result under both versions' `requires` clauses, and the compiler's verifier either proves the probe or returns a witness input. The report gives old and new outputs at that witness, including for `main`.
+
+The report also includes:
+
+- the clean proof result for the new program, with the first violated clause;
+- each affected function's context metadata, with a status of `violated`, `behaviour-changed`, `unchanged` or `review`;
+- example cases whose expected value no longer matches;
+- any changed effects;
+- the functions the patch cannot reach.
+
+A change that a caller masks, for example by never passing the affected inputs, is reported as unchanged above that caller.
+
+**Limits.** Postconditions are dropped inside the comparison, because callers expand helper bodies. A renamed parameter is reported as `signature-changed`, and its callers are still compared. `main` is compared only when all its inputs are integers. Requirements written only as prose are reported, never checked. Write them as contracts to make them checkable.

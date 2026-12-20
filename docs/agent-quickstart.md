@@ -5,7 +5,8 @@ Read this instead of the full guide. For a topic, run `aplc help TOPIC` (`aplc h
 ## Workflow
 1. Read the source file. Edit it directly or with `tools/agent.py edit`.
 2. `aplc check FILE`: Z3 proves arithmetic safety and every contract for **all** admissible inputs, or prints one JSON error with a counterexample and a hint.
-3. `aplc build FILE -o OUT` runs the same proof, then prints `{"status":"proved",...,"scope":...}`. You don't need a separate check after a successful build.
+3. Before a risky edit, `python3 tools/impact.py FILE PATCH.json` proves which functions, outputs, requirements and cases it changes, with witnesses.
+4. `aplc build FILE -o OUT` runs the same proof, then prints `{"status":"proved",...,"scope":...}`. You don't need a separate check after a successful build.
 
 ## Syntax
 ```

@@ -98,8 +98,8 @@ pub(super) fn impact(p:&Program,map:&BTreeMap<String,Summary>,symbol:&str)->(BTr
 }
 
 pub(super) fn contracts(src:&str,f:&Function)->String {
-    let contracts=f.requires.iter().chain(&f.ensures)
-        .map(|c|quote(&src[c.span.clone()])).collect::<Vec<_>>().join(",");
+    let contracts=f.requires.iter().map(|c|("requires",c)).chain(f.ensures.iter().map(|c|("ensures",c)))
+        .map(|(keyword,c)|quote(&clause_text(src,c,keyword))).collect::<Vec<_>>().join(",");
     format!("[{contracts}]")
 }
 
@@ -149,4 +149,11 @@ pub fn dump(p:&Program)->String {
     }).collect::<Vec<_>>().join(",");
     let layouts=p.records.iter().map(|(k,v)|format!("{}:{}",quote(k),strings(v))).collect::<Vec<_>>().join(",");
     format!(r#"{{"schema":1,"records":{{{layouts}}},"functions":[{rows}]}}"#)
+}
+
+// Clauses after && in `requires a && b` start at the comparison. Show each with
+// its keyword so a listed or violated clause reads as written.
+pub(crate) fn clause_text(src:&str,c:&super::ir::Predicate,keyword:&str)->String {
+    let text=src[c.span.clone()].split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.starts_with(keyword) {text} else {format!("{keyword} {text}")}
 }
