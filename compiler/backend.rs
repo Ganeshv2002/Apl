@@ -3,6 +3,8 @@ use super::ir::*;
 
 fn expr(e:&Int)->String {
     match &e.kind {
+        Kind::Literal(n) if *n==i64::MIN=>"i64::MIN".into(),
+        Kind::Literal(n) if *n<0=>format!("({n}i64)"),
         Kind::Literal(n)=>format!("{n}i64"),
         Kind::Read(key)=>variable(key),
         Kind::Convert(_,value)=>expr(value),
@@ -10,6 +12,7 @@ fn expr(e:&Int)->String {
             let (a,b)=(expr(a),expr(b));
             let method=match op.as_str() {
                 "min"=>return format!("std::cmp::min({a}, {b})"),
+                "max"=>return format!("std::cmp::max({a}, {b})"),
                 "+"=>"add","-"=>"sub","*"=>"mul","/"=>"div",_=>unreachable!()
             };
             format!("({a}).checked_{method}({b}).expect(\"arithmetic error\")")

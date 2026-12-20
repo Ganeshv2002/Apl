@@ -65,9 +65,66 @@ def candidate(compiler,source,changes):
     return updated
 
 
+import re
+
+KINDS=('functions','returns','requires','ensures')
+
+
+def code_only(text):
+    """Blank out line comments and context strings, keeping offsets."""
+    return re.sub(rb'//[^\n]*|"[^"\n]*"',lambda m:b' '*len(m.group()),text)
+
+
+def insert_clauses(compiler,source,name,keyword,clauses):
+    """Add contract clauses in grammar order: requires before ensures before return."""
+    if not isinstance(clauses,list) or not clauses or not all(isinstance(c,str) and c.strip() for c in clauses):
+        raise ValueError(f'Expected a nonempty list of {keyword} clauses for {name}')
+    card=call(compiler,'deps',source,name)
+    start,ret=card['bytes'][0],card['return_keyword']
+    at=ret
+    if keyword=='requires':
+        found=re.search(rb'\bensures\b',code_only(source[start:ret]))
+        if found:
+            at=start+found.start()
+    line_start=source.rfind(b'\n',0,at)+1
+    indent=source[line_start:at]
+    text=[f'{keyword} {c.strip()}'.encode() for c in clauses]
+    if indent.strip()==b'':
+        added=b''.join(t+b'\n'+indent for t in text)
+    else:
+        added=b' '.join(text)+b' '
+    return source[:at]+added+source[at:]
+
+
+def replace_function(compiler,source,name,text):
+    if not isinstance(text,str) or not text.strip().startswith('fn '):
+        raise ValueError(f'Expected a complete fn declaration for {name}')
+    start,end=call(compiler,'deps',source,name)['bytes']
+    updated=source[:start]+text.strip().encode()+source[end:]
+    if call(compiler,'deps',updated,name)['symbol']!=name:
+        raise ValueError(f'Replacement must still declare {name}')
+    return updated
+
+
+def patched(compiler,source,patch):
+    """Apply whole-function replacements, return expressions, then added clauses."""
+    for name,text in patch.get('functions',{}).items():
+        source=replace_function(compiler,source,name,text)
+    if patch.get('returns'):
+        source=candidate(compiler,source,patch['returns'])
+    for keyword in ('requires','ensures'):
+        for name,clauses in patch.get(keyword,{}).items():
+            source=insert_clauses(compiler,source,name,keyword,clauses)
+    return source
+
+
 def edit(compiler,path,patch,apply=False):
-    if not isinstance(patch,dict) or set(patch)!={'revision','returns'}:
-        raise ValueError('Expected revision and returns')
+    """Verified, atomic patch. revision is optional: give it to reject stale edits."""
+    if not isinstance(patch,dict) or not set(patch)<=set(KINDS)|{'revision'} or not set(patch)&set(KINDS):
+        raise ValueError('Expected any of functions, returns, requires, ensures and an optional revision')
+    for kind in KINDS:
+        if kind in patch and (not isinstance(patch[kind],dict) or not patch[kind]):
+            raise ValueError(f'Expected a nonempty symbol map for {kind}')
     directory=os.open(path.parent,os.O_RDONLY|os.O_DIRECTORY)
     try:
         # Serialize cooperating writers and revalidate just before rename.
@@ -76,9 +133,9 @@ def edit(compiler,path,patch,apply=False):
         if not stat.S_ISREG(original.st_mode) or original.st_nlink!=1:
             raise ValueError('Expected a regular single-link source file')
         source=path.read_bytes()
-        if revision(source)!=patch['revision']:
+        if 'revision' in patch and revision(source)!=patch['revision']:
             raise ValueError('Stale revision')
-        updated=candidate(compiler,source,patch['returns'])
+        updated=patched(compiler,source,patch)
         proof=call(compiler,'check',updated)
         if proof.get('status')!='proved':
             raise ValueError('Verification failed')
@@ -93,8 +150,9 @@ def edit(compiler,path,patch,apply=False):
                 if path.lstat().st_ctime_ns!=original.st_ctime_ns or path.read_bytes()!=source:
                     raise ValueError('Source changed during verification')
                 os.replace(pending,path)
+        symbols=sorted({n for kind in KINDS for n in patch.get(kind,{})})
         return dict(status='applied' if apply else 'preview',revision=revision(updated),
-                    symbols=sorted(patch['returns']),proof=proof['status'])
+                    symbols=symbols,proof=proof['status'],symbolic_inputs=proof['symbolic_inputs'])
     finally:
         os.close(directory)
 
@@ -138,7 +196,47 @@ def audit(compiler,source,symbol):
                 record['status']='unknown'
     verdict='weak' if any(r['status']=='survived' for r in observations) else (
         'inconclusive' if any(r['status']=='unknown' for r in observations) else 'no-witness')
-    return dict(symbol=symbol,verdict=verdict,probes=observations)
+    result=dict(symbol=symbol,verdict=verdict,probes=observations)
+    if verdict=='weak':
+        survivors=[r['alternative'] for r in observations if r['status']=='survived']
+        result['suggestions']=suggest(compiler,source,symbol,card,fn,survivors)
+        result['actionable']=bool(result['suggestions'])
+        if not result['suggestions']:
+            result['note']='No simple stronger clause found. Add an exact ensures or an independent test if the alternatives matter.'
+    return result
+
+
+def suggest(compiler,source,symbol,card,fn,survivors):
+    """Stronger ensures clauses that the current code proves and that reject surviving mutants."""
+    start,end=card['return_bytes']
+    calculation=source[start:end].decode()
+    candidates=[]
+    if card['returns']=='Int':
+        candidates.append('result >= 0')
+        for p in fn['params']:
+            if '.' not in p:
+                candidates.extend([f'result <= {p}',f'result >= {p}'])
+    candidates.append(f'result == {calculation}')
+    found=[]
+    for clause in dict.fromkeys(candidates):
+        try:
+            strengthened=insert_clauses(compiler,source,symbol,'ensures',[clause])
+            call(compiler,'check',strengthened)
+        except ValueError:
+            continue
+        kills=[]
+        for alternative in survivors:
+            try:
+                call(compiler,'check',candidate(compiler,strengthened,{symbol:alternative}))
+            except ValueError:
+                kills.append(alternative)
+        if kills:
+            entry=dict(ensures=clause,rejects=kills)
+            if clause.startswith('result == '):
+                entry['caution']='Restates the implementation. Pair it with an independent test.'
+            found.append(entry)
+    found.sort(key=lambda e:(-len(e['rejects']),'caution' in e))
+    return found[:3]
 
 
 def main():
@@ -174,7 +272,11 @@ def main():
             print(wire)
             return 0
     except (ValueError,OSError) as exc:
-        print(json.dumps({'error':str(exc)}),file=sys.stderr)
+        try:
+            detail=json.loads(str(exc))
+        except ValueError:
+            detail=str(exc)
+        print(json.dumps({'error':detail}),file=sys.stderr)
         return 1
 
 

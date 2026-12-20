@@ -137,7 +137,7 @@
       ],
       "compiler/proof.rs": [
         "fn symbolic(",
-        "Possible overflow or division by zero"
+        "fn diagnose("
       ],
       "tests/test_compiler.py": [
         "def test_native_gate_before_backend("

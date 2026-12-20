@@ -113,6 +113,10 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     } else if session {
         *cache=program.functions.into_iter().map(|(n,f)|(n,f.tokens)).collect();
         println!("{report}");
+    } else if args[1]=="build" {
+        // One line tells the agent the proof ran, so it need not run check again.
+        let scope=if inputs>0 {"all admissible i64 inputs"} else {"concrete values"};
+        println!(r#"{{"status":"proved","symbolic_inputs":{inputs},"scope":"{scope}","output":{}}}"#,quote(&args[4]));
     } else if args[1]=="invariants" {
         println!(r#"{{"status":"proved","scope":"checked fixed folds","folds":[{}]}}"#,inferred.join(","));
     } else if args[1]=="check" {
@@ -145,9 +149,43 @@ fn dispatch(args:&[String],cache:&mut Cache,session:bool) -> Result<(),String> {
     }
 }
 
+// Agent documentation ships inside the driver, so `aplc help` needs no checkout.
+const QUICKSTART:&str=include_str!("../docs/agent-quickstart.md");
+const GUIDE:&str=include_str!("../docs/usage.md");
+
+fn help(topic:Option<&str>) -> Result<String,String> {
+    let Some(topic)=topic else {return Ok(QUICKSTART.into());};
+    // Sections are the guide's level-2 and level-3 headings.
+    let mut sections:Vec<(String,String)>=Vec::new();
+    for line in GUIDE.lines() {
+        if let Some(title)=line.strip_prefix("## ").or_else(||line.strip_prefix("### ")) {
+            sections.push((title.trim().into(),String::new()));
+        }
+        if let Some((_,body))=sections.last_mut() {body.push_str(line);body.push('\n');}
+    }
+    let names:Vec<_>=sections.iter().map(|(t,_)|t.to_lowercase()).collect();
+    if topic=="topics" {
+        return Ok(format!("Topics (any word from a title works):\n{}\n",names.iter().map(|n|format!("  {n}")).collect::<Vec<_>>().join("\n")));
+    }
+    let wanted=match topic.to_lowercase().as_str() {
+        "edit"|"edits"=>"transactional edits".into(), "audit"=>"weak-contract".into(),
+        "cache"=>"persistent proof".into(), "errors"|"error"=>"diagnose".into(),
+        "syntax"=>"compact grammar".into(), other=>other.trim_end_matches('s').to_string(),
+    };
+    sections.iter().zip(&names).find(|(_,n)|n.contains(wanted.as_str())).map(|((_,body),_)|body.clone())
+        .ok_or_else(||format!("Unknown topic {}. Try: aplc help topics",quote(topic)))
+}
+
 fn main() -> std::io::Result<()> {
     let args:Vec<_>=env::args().collect();
     let mut cache=Cache::new();
+    if args.len()>=2 && args.len()<=3 && args[1]=="help" {
+        match help(args.get(2).map(String::as_str)) {
+            Ok(text)=>print!("{text}"),
+            Err(error)=>{eprintln!("{error}");process::exit(2);}
+        }
+        return Ok(());
+    }
     if args.len()==3 && args[1]=="session" {
         for line in std::io::stdin().lock().lines() {
             let command=line?;
@@ -180,7 +218,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build FILE -o OUTPUT");
+        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

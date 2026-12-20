@@ -539,6 +539,113 @@ fn main() -> Int { return parallel(12) }"""
         with self.assertRaises(ValueError):
             audit(self.compiler,same.replace(b'return 0',b'return 1'),'main')
 
+    def test_agent_syntax(self):
+        src=Path('examples/agent/guards.apl').read_text()
+        self.source.write_text(src)
+        info=json.loads(sp.check_output([self.compiler,'check',self.source]))
+        self.assertEqual(info,dict(status='proved',symbolic_inputs=2))
+        built=json.loads(sp.check_output([self.compiler,'build',self.source,'-o',self.binary]))
+        self.assertEqual((built['status'],built['scope']),('proved','all admissible i64 inputs'))
+        program=Parser(src).program()
+        for args,expected in [((7,2),3),((7,0),0),((-9,3),0),((2**63-1,-1),0),((100,-3),0)]:
+            native=sp.run([self.binary,*map(str,args)],capture_output=True,text=True,check=True)
+            self.assertEqual(int(native.stdout),expected)
+            self.assertEqual(run(program,values=args),expected)
+        cases={
+            'return div_or(a, b, 7)':[((7,2),3),((7,0),7),((-2**63,-1),7),((-2**63,1),-2**63),((-7,2),-3)],
+            'return max(a, b) - min(a, b) / 2':[((4,9),7),((-4,-9),0),((-4,-10),1)],
+            'return if a > 0 && b > 0 || a == I64_MIN { 1 } else { 0 }':[((1,1),1),((1,0),0),((-2**63,0),1),((0,5),0)],
+            'return if a == I64_MAX || b == I64_MIN { 1 } else { 2 }':[((2**63-1,0),1),((0,-2**63),1),((3,3),2)],
+        }
+        for body,expected in cases.items():
+            if 'max(a, b) -' in body:
+                head='requires a >= 0 - 100 && a <= 100 requires b >= 0 - 100 && b <= 100 '
+            else:
+                head=''
+            text='fn main() -> Int { input a = 1 input b = 1 '+head+body+' }'
+            self.source.write_text(text)
+            sp.run([self.compiler,'build',self.source,'-o',self.binary],check=True,capture_output=True)
+            program=Parser(text).program()
+            for args,value in expected:
+                out=sp.run([self.binary,*map(str,args)],capture_output=True,text=True,check=True)
+                self.assertEqual((body,int(out.stdout)),(body,value))
+                self.assertEqual(run(program,values=args),value)
+        for body,code in [('input a = 1 requires a >= 0 || a <= 9 return a','E010'),
+                          ('input a = 1 return div_or(a, 2)','E001'),
+                          ('input a = 1 return max(a)','E001'),
+                          ('input a = 1 return -a','E006'),
+                          ('input a = 1 let max = 2 return a','E002'),
+                          ('input a = 1 requires a <= 10 && a >= 0 return a * I64_MAX','E017')]:
+            self.source.write_text('fn main() -> Int { '+body+' }')
+            bad=sp.run([self.compiler,'check',self.source],capture_output=True,text=True)
+            self.assertNotEqual(bad.returncode,0,body)
+            self.assertEqual(json.loads(bad.stderr)['code'],code,body)
+
+    def test_diagnostic_details(self):
+        def error(text):
+            self.source.write_text(text)
+            bad=sp.run([self.compiler,'check',self.source],capture_output=True,text=True)
+            self.assertNotEqual(bad.returncode,0)
+            return json.loads(bad.stderr)
+        zero=error('fn main() -> Int { input a = 7 input b = 2 return a / b }')
+        self.assertEqual((zero['code'],zero['message'],zero['counterexample']['b']),('E017','Possible division by zero',0))
+        self.assertIn('div_or',zero['hint'])
+        over=error('fn main() -> Int { input a = 7 requires a != 0 return I64_MIN / a }')
+        self.assertEqual((over['code'],over['message'],over['counterexample']),('E017','Possible signed 64-bit overflow',{'a':-1}))
+        call=error('fn quote(q: Int) -> Int {\n    requires q >= 0\n    return q / 2\n}\nfn main() -> Int { input raw = 18 return quote(raw) }')
+        self.assertEqual((call['code'],call['violated'],call['counterexample']),('E011','quote: requires q >= 0',{'raw':-1}))
+        post=error('fn main() -> Int { input raw = 1 ensures result >= 0 return raw }')
+        self.assertEqual((post['code'],post['violated']),('E012','ensures result >= 0'))
+        own=error('fn main() -> Int { let x = 0 - 5 requires x >= 0 return x }')
+        self.assertEqual((own['code'],own['violated']),('E011','requires x >= 0'))
+        self.assertIn('default',own['hint'])
+
+    def test_help(self):
+        quick=sp.run([self.compiler,'help'],capture_output=True,text=True,check=True).stdout
+        self.assertIn('APL agent quickstart',quick)
+        self.assertLess(len(quick.split()),800)
+        topics=sp.run([self.compiler,'help','topics'],capture_output=True,text=True,check=True).stdout
+        self.assertIn('nominal integer domains',topics)
+        records=sp.run([self.compiler,'help','records'],capture_output=True,text=True,check=True).stdout
+        self.assertTrue(records.startswith('## Branches, records and lists'))
+        self.assertIn('Transactional edits',sp.run([self.compiler,'help','edit'],capture_output=True,text=True).stdout)
+        missing=sp.run([self.compiler,'help','nonsense'],capture_output=True,text=True)
+        self.assertEqual(missing.returncode,2)
+
+    def test_contract_edits(self):
+        from tools.agent import edit
+        src=Path('benchmarks/agent/fixtures/P06.apl').read_bytes()
+        self.source.write_bytes(src)
+        with self.assertRaisesRegex(ValueError,'E012'):
+            edit(self.compiler,self.source,{'ensures':{'normalize':['result >= 0']}},True)
+        self.assertEqual(self.source.read_bytes(),src)
+        result=edit(self.compiler,self.source,{'returns':{'normalize':'max(raw, 0)'},'ensures':{'normalize':['result >= 0']},
+                                               'requires':{'quote':['q <= I64_MAX']}},True)
+        self.assertEqual((result['status'],result['symbols']),('applied',['normalize','quote']))
+        new=self.source.read_text()
+        self.assertIn('fn normalize(raw: Int) -> Int { ensures result >= 0 return max(raw, 0) }',new)
+        self.assertIn('    requires q >= 0\n    requires q <= I64_MAX\n    return q / 2',new)
+        whole='fn normalize(raw: Int) -> Int {\n    return if raw < 0 { 0 } else { raw }\n}'
+        self.source.write_bytes(src)
+        edit(self.compiler,self.source,{'functions':{'normalize':whole}},True)
+        self.assertTrue(self.source.read_text().startswith(whole))
+        for bad in [{'functions':{'normalize':'fn other(raw: Int) -> Int { return raw }'}},
+                    {'ensures':{'normalize':[]}},{'returns':{}},{'revision':'x'},{'unknown':{}}]:
+            before=self.source.read_bytes()
+            with self.assertRaises(ValueError):
+                edit(self.compiler,self.source,bad,True)
+            self.assertEqual(self.source.read_bytes(),before)
+
+    def test_audit_suggestions(self):
+        from tools.agent import audit
+        finding=audit(self.compiler,Path('examples/functions.apl').read_bytes(),'savings')
+        self.assertTrue(finding['actionable'])
+        best=finding['suggestions'][0]
+        self.assertEqual(set(best['rejects']),{'0','1','pay'})
+        self.assertIn('result <= pay',[s['ensures'] for s in finding['suggestions']])
+        strong=audit(self.compiler,Path('examples/invoice.apl').read_bytes(),'due')
+        self.assertNotIn('suggestions',strong)
+
     def test_nominal_domains(self):
         src=Path('examples/domains/contribution.apl').read_text()
         program=Parser(src).program()

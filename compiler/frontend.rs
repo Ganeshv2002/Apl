@@ -72,7 +72,8 @@ fn identifier(s: &str) -> bool {
 }
 
 fn reserved(name:&str) -> bool {
-    matches!(name,"fold"|"len"|"if"|"else"|"record"|"fn"|"main"|"Int"|"let"|"return"|"min"|"requires"|"ensures"|"result"|"concurrent"|"input")
+    matches!(name,"fold"|"len"|"if"|"else"|"record"|"fn"|"main"|"Int"|"let"|"return"|"min"|"max"|"div_or"
+        |"I64_MIN"|"I64_MAX"|"requires"|"ensures"|"result"|"concurrent"|"input")
 }
 
 struct Parser<'a> {
@@ -106,7 +107,7 @@ impl<'a> Parser<'a> {
             rest.bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'_').count()
         } else if rest.starts_with(|c: char| c.is_ascii_digit()) {
             rest.bytes().take_while(u8::is_ascii_digit).count()
-        } else if ["->","<=",">=","==","!="].iter().any(|s| rest.starts_with(s)) {
+        } else if ["->","<=",">=","==","!=","&&","||"].iter().any(|s| rest.starts_with(s)) {
             2
         } else {
             rest.chars().next().map_or(0, char::len_utf8)
@@ -203,14 +204,7 @@ impl<'a> Parser<'a> {
                 self.field(s,&index.to_string(),pos)
             }
             "if" => {
-                let a=self.expr(1,depth+1);
-                if !matches!(self.token,"=="|"!="|"<"|">"|"<="|">=") {
-                    fail(self.src,self.offset,"E010","Expected a comparison");
-                }
-                let test_op=self.offset;
-                let op=self.advance();
-                let b=self.expr(1,depth+1);
-                let test_end=self.previous_end;
+                let test=self.condition(depth+1);
                 self.take("{");
 
                 let yes=self.expr(1,depth+1);
@@ -220,17 +214,37 @@ impl<'a> Parser<'a> {
 
                 let no=self.expr(1,depth+1);
                 self.take("}");
-                let test=Predicate{pos:test_op,span:pos..test_end,op:op.into(),left:a,right:b};
-                Int{pos,kind:Kind::Select(Box::new(test),Box::new(yes),Box::new(no))}
+                lower_condition(pos,test,yes,no)
             }
-            "min" => {
+            "min"|"max" => {
                 self.take("(");
                 let x = self.expr(1,depth+1);
                 self.take(",");
                 let y = self.expr(1,depth+1);
                 self.take(")");
-                Int::binary(pos,"min",x,y)
+                Int::binary(pos,word,x,y)
             }
+            // div_or(n, d, fallback) is sugar for the guarded division agents
+            // otherwise write by hand. It lowers to ordinary branches, so the
+            // emitter, interpreter and verifiers need no new operation.
+            "div_or" => {
+                self.take("(");
+                let n = self.expr(1,depth+1);
+                self.take(",");
+                let d = self.expr(1,depth+1);
+                self.take(",");
+                let fallback = self.expr(1,depth+1);
+                self.take(")");
+                let lit=|v:i64| Int{pos,kind:Kind::Literal(v)};
+                let test=|op:&str,left:Int,right:Int| Box::new(Predicate{pos,span:pos..self.previous_end,op:op.into(),left,right});
+                let quotient=Int::binary(pos,"/",n.clone(),d.clone());
+                let raw=Int{pos,kind:Kind::Convert("Int".into(),Box::new(n))};
+                let minus_one=Int{pos,kind:Kind::Select(test("==",d.clone(),lit(-1)),Box::new(fallback.clone()),Box::new(quotient.clone()))};
+                let at_min=Int{pos,kind:Kind::Select(test("==",raw,lit(i64::MIN)),Box::new(minus_one),Box::new(quotient))};
+                Int{pos,kind:Kind::Select(test("==",d,lit(0)),Box::new(fallback),Box::new(at_min))}
+            }
+            "I64_MIN" => Int{pos,kind:Kind::Literal(i64::MIN)},
+            "I64_MAX" => Int{pos,kind:Kind::Literal(i64::MAX)},
             s if self.token=="(" && (s=="Int" || self.domains.contains(s))=>{
                 self.take("(");
                 let value=self.expr(1,depth+1);
@@ -303,19 +317,55 @@ impl<'a> Parser<'a> {
         left
     }
 
+    // One comparison: expr OP expr. The span starts at `start`.
+    fn comparison(&mut self, start: usize, depth: usize) -> Predicate {
+        let left = self.expr(1,depth);
+        if !matches!(self.token, "<"|">"|"<="|">="|"=="|"!=") {
+            fail(self.src,self.offset,"E010","Expected a comparison");
+        }
+        let pos=self.offset;
+        let op = self.advance();
+        let right = self.expr(1,depth);
+        Predicate{pos,span:start..self.previous_end,op:op.into(),left,right}
+    }
+
+    // if-condition grammar: comparisons joined by && (binds tighter) and ||.
+    fn condition(&mut self, depth: usize) -> Condition {
+        let mut any=self.conjunction(depth);
+        while self.token=="||" {
+            self.advance();
+            any=Condition::Or(Box::new(any),Box::new(self.conjunction(depth)));
+        }
+        any
+    }
+
+    fn conjunction(&mut self, depth: usize) -> Condition {
+        let start=self.offset;
+        let mut all=Condition::Test(self.comparison(start,depth));
+        while self.token=="&&" {
+            self.advance();
+            let start=self.offset;
+            all=Condition::And(Box::new(all),Box::new(Condition::Test(self.comparison(start,depth))));
+        }
+        all
+    }
+
+    // `requires a >= 0 && a <= 9` is the same as two requires clauses.
+    // || is rejected: a disjunctive contract is one obligation, not several.
     fn checks(&mut self, keyword: &str) -> Vec<Predicate> {
         let mut clauses = Vec::new();
         while self.token == keyword {
             let start=self.offset;
             self.advance();
-            let left = self.expr(1,0);
-            if !matches!(self.token, "<"|">"|"<="|">="|"=="|"!=") {
-                fail(self.src,self.offset,"E010","Expected a comparison");
+            clauses.push(self.comparison(start,0));
+            while self.token=="&&" {
+                self.advance();
+                let start=self.offset;
+                clauses.push(self.comparison(start,0));
             }
-            let pos=self.offset;
-            let op = self.advance();
-            let right = self.expr(1,0);
-            clauses.push(Predicate{pos,span:start..self.previous_end,op:op.into(),left,right});
+            if self.token=="||" {
+                fail(self.src,self.offset,"E010","|| is only allowed in if conditions. Use if inside the expression or separate clauses");
+            }
         }
         clauses
     }
@@ -485,5 +535,27 @@ impl<'a> Parser<'a> {
             calls:std::mem::take(&mut self.calls),metadata:fields,start:first,end,
         });
         symbol.into()
+    }
+}
+
+pub(crate) enum Condition {
+    Test(Predicate),
+    And(Box<Condition>,Box<Condition>),
+    Or(Box<Condition>,Box<Condition>),
+}
+
+// Lower && and || to nested branches with short-circuit evaluation. Branch
+// expressions are pure, so duplicating an arm only grows the proof.
+fn lower_condition(pos:usize,test:Condition,yes:Int,no:Int)->Int {
+    match test {
+        Condition::Test(p)=>Int{pos,kind:Kind::Select(Box::new(p),Box::new(yes),Box::new(no))},
+        Condition::And(a,b)=>{
+            let inner=lower_condition(pos,*b,yes,no.clone());
+            lower_condition(pos,*a,inner,no)
+        }
+        Condition::Or(a,b)=>{
+            let inner=lower_condition(pos,*b,yes.clone(),no);
+            lower_condition(pos,*a,yes,inner)
+        }
     }
 }

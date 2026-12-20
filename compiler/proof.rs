@@ -40,8 +40,10 @@ impl Drop for Solver {
 enum Op {
     Literal(i64), Input(String,i64), Result,
     Branch(String,usize,usize), Otherwise, Choose(usize,usize),
-    CallRequires(String,usize,usize),
-    Math(String,usize,usize), Guard(String,usize,usize,bool),
+    // Contract text and callee name are carried so diagnostics can name the
+    // violated clause. They never affect the generated obligations.
+    CallRequires(String,usize,usize,String,String),
+    Math(String,usize,usize), Guard(String,usize,usize,bool,String),
 }
 #[derive(Default)]
 pub struct Proof {
@@ -70,8 +72,8 @@ impl Proof {
     }
     pub fn otherwise(&mut self,pos:usize) -> usize {self.push(pos,Op::Otherwise)}
     pub fn choose(&mut self,pos:usize,a:usize,b:usize) -> usize {self.push(pos,Op::Choose(a,b))}
-    pub fn guard(&mut self,pos:usize,op:&str,a:usize,b:usize,post:bool) {
-        self.push(pos,Op::Guard(op.into(),a,b,post));
+    pub fn guard(&mut self,pos:usize,op:&str,a:usize,b:usize,post:bool,text:String) {
+        self.push(pos,Op::Guard(op.into(),a,b,post,text));
     }
     pub fn begin_post(&mut self) {
         self.post_start=self.nodes.len();
@@ -85,7 +87,7 @@ impl Proof {
     // Instantiate an already proved helper at a call site. Its own requirements
     // become caller obligations. Its body supplies the exact result expression.
     // Safety of derived math and nested calls was established in the callee.
-    pub fn apply(&mut self,src:&str,pos:usize,helper:&Proof,args:&[usize]) -> usize {
+    pub fn apply(&mut self,src:&str,pos:usize,name:&str,helper:&Proof,args:&[usize]) -> usize {
         if self.nodes.len()+helper.nodes.len()>100_000 {
             fail(src,pos,"E024","Expanded proof exceeds the node budget");
         }
@@ -103,7 +105,7 @@ impl Proof {
                     self.derived.insert(id);
                     id
                 }
-                Op::Guard(op,a,b,false)=>self.push(pos,Op::CallRequires(op.clone(),map[*a],map[*b])),
+                Op::Guard(op,a,b,false,text)=>self.push(pos,Op::CallRequires(op.clone(),map[*a],map[*b],text.clone(),name.into())),
                 Op::CallRequires(..)=>continue,
                 _=>unreachable!()
             };
@@ -154,16 +156,19 @@ impl Proof {
                     match k.as_str() {
                         "+"=>x.checked_add(y), "-"=>x.checked_sub(y), "*"=>x.checked_mul(y),
                         "/" if y==0=>fail(src,*pos,"E007","Division by zero"),
-                        "/"=>x.checked_div(y), "min"=>Some(x.min(y)), _=>unreachable!()
+                        "/"=>x.checked_div(y), "min"=>Some(x.min(y)), "max"=>Some(x.max(y)), _=>unreachable!()
                     }.unwrap_or_else(||fail(src,*pos,"E008","Signed 64-bit overflow"))
                 }
-                Op::Guard(k,a,b,_)|Op::CallRequires(k,a,b)=>{
+                Op::Guard(k,a,b,_,_)|Op::CallRequires(k,a,b,..)=>{
                     let (x,y)=(v[*a],v[*b]);
                     let valid=match k.as_str() {
                         "<"=>x<y,">"=>x>y,"<="=>x<=y,">="=>x>=y,"=="=>x==y,"!="=>x!=y,
                         _=>unreachable!()
                     };
-                    if !valid { fail(src,*pos,if matches!(op,Op::Guard(_,_,_,true)) {"E012"} else {"E011"},"Contract failed for concrete values"); }
+                    if !valid {
+                        let (code,violated)=explain(op);
+                        diagnose(src,*pos,code,"Contract failed for concrete values",&violated,&[]);
+                    }
                     0
                 }
             }
@@ -184,7 +189,7 @@ impl Proof {
         let mut path:Vec<(usize,bool)>=Vec::new();
         for i in self.order() {
             let (pos,op)=&self.nodes[i];
-            let mut obligation=None;
+            let mut obligations:Vec<(String,&str,&str)>=Vec::new();
             let term=match op {
                 Op::Input(..)=>continue,
                 Op::Branch(k,a,b)=>{
@@ -198,30 +203,35 @@ impl Proof {
                     let (test,_)=path.pop().unwrap();
                     format!("(ite p{test} t{a} t{b})")
                 }
-                Op::Literal(n)=>n.to_string(),
+                Op::Literal(n)=>smt_number(*n),
                 Op::Result=>format!("t{}",self.result),
                 Op::Math(k,a,b)=>{
-                    let safe=format!("(safe t{i})");
-                    if !self.derived.contains(&i) { obligation=Some((if k=="/" {format!("(and (distinct t{b} 0) {safe})")} else {safe},"E017")); }
+                    // Division reports a zero divisor separately from overflow
+                    // (i64::MIN / -1), so the agent knows which guard is missing.
+                    if !self.derived.contains(&i) {
+                        if k=="/" { obligations.push((format!("(distinct t{b} 0)"),"E017","division_by_zero")); }
+                        obligations.push((format!("(safe t{i})"),"E017","overflow"));
+                    }
                     match k.as_str() {
                         "min"=>format!("(ite (<= t{a} t{b}) t{a} t{b})"),
+                        "max"=>format!("(ite (>= t{a} t{b}) t{a} t{b})"),
                         "/"=>format!("(let ((q (div (abs t{a}) (abs t{b})))) (ite (= (< t{a} 0) (< t{b} 0)) q (- q)))"),
                         _=>format!("({k} t{a} t{b})")
                     }
                 }
-                Op::Guard(k,a,b,_)|Op::CallRequires(k,a,b)=>{
+                Op::Guard(k,a,b,..)|Op::CallRequires(k,a,b,..)=>{
                     let cmp=match k.as_str() {"=="=>"=","!="=>"distinct",x=>x};
                     let predicate=format!("({cmp} t{a} t{b})");
-                    if matches!(op,Op::Guard(_,_,_,false)) {
+                    if matches!(op,Op::Guard(_,_,_,false,_)) {
                         script.push_str(&format!("(assert {predicate})\n"));
                         continue;
                     }
-                    obligation=Some((predicate,if matches!(op,Op::CallRequires(..)) {"E011"} else {"E012"}));
+                    obligations.push((predicate,explain(op).0,"contract"));
                     "0".into()
                 }
             };
             script.push_str(&format!("(define-fun t{i} () Int {term})\n"));
-            if let Some((mut good,code))=obligation {
+            for (mut good,code,kind) in obligations {
                 for &(test,positive) in path.iter().rev() {
                     let cond=if positive {format!("p{test}")} else {format!("(not p{test})")};
                     good=format!("(=> {cond} {good})");
@@ -238,10 +248,13 @@ impl Proof {
                                 .unwrap_or_else(||fail(src,*pos,"E018","Invalid solver model"));
                             pairs.push(format!("{}:{val}",quote(name)));
                         }
-                        let line=src[..*pos].matches('\n').count()+1;
-                        let col=src[..*pos].rsplit('\n').next().unwrap().chars().count()+1;
-                        let msg=if code=="E017" {"Possible overflow or division by zero"} else if code=="E011" {"Call violates precondition"} else {"Postcondition violated"};
-                        super::reject(format!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{msg}","counterexample":{{{}}}}}"#,pairs.join(",")))
+                        let (msg,violated)=match kind {
+                            "division_by_zero"=>("Possible division by zero",String::new()),
+                            "overflow"=>("Possible signed 64-bit overflow",String::new()),
+                            _ if code=="E011"=>("Call violates precondition",explain(op).1),
+                            _=>("Postcondition violated",explain(op).1),
+                        };
+                        diagnose(src,*pos,code,msg,&violated,&pairs)
                     }
                     _=>fail(src,*pos,"E018","Proof inconclusive"),
                 }
@@ -258,4 +271,38 @@ impl Proof {
             }
         }
     }
+}
+
+// Contract clause a failed obligation came from, as source text.
+fn explain(op:&Op)->(&'static str,String) {
+    match op {
+        Op::CallRequires(_,_,_,text,callee)=>("E011",format!("{callee}: {text}")),
+        Op::Guard(_,_,_,true,text)=>("E012",text.clone()),
+        Op::Guard(_,_,_,false,text)=>("E011",text.clone()),
+        _=>("E017",String::new()),
+    }
+}
+
+fn smt_number(n:i64)->String {
+    if n<0 {format!("(- {})",(n as i128).unsigned_abs())} else {n.to_string()}
+}
+
+// One diagnostic line with the violated clause, a counterexample and a repair hint.
+fn diagnose(src:&str,pos:usize,code:&str,message:&str,violated:&str,pairs:&[String])->! {
+    let line=src[..pos].matches('\n').count()+1;
+    let col=src[..pos].rsplit('\n').next().unwrap().chars().count()+1;
+    let hint=match (code,message) {
+        (_,"Possible division by zero")=>"Guard the divisor (if d == 0 { fallback } else { n / d }) or use div_or(n, d, fallback).",
+        (_,"Possible signed 64-bit overflow")=>"Bound the operands with requires clauses, guard the extreme case, or use div_or for i64::MIN / -1.",
+        ("E011",_) if violated.starts_with("requires")=>"A concrete default violates this requires clause. Change the default value or the clause.",
+        ("E011",_)=>"Establish the clause before the call: add a requires to the caller, guard the call with if, or clamp the argument with max/min. Callers see the helper body, so a clamp inside the helper also works.",
+        _=>"Change the return expression or the ensures clause so it holds for the counterexample.",
+    };
+    let mut out=format!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{message}""#);
+    if !violated.is_empty() {out.push_str(&format!(r#","violated":{}"#,quote(violated)));}
+    if !pairs.is_empty() || message!="Contract failed for concrete values" {
+        out.push_str(&format!(r#","counterexample":{{{}}}"#,pairs.join(",")));
+    }
+    out.push_str(&format!(r#","hint":{}}}"#,quote(hint)));
+    super::reject(out)
 }
