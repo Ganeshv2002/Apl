@@ -96,3 +96,16 @@ class Card(unittest.TestCase):
                               capture_output=True)
         self.assertEqual(proc.returncode, 1)
         self.assertFalse(proc.stdout)
+
+    def test_cli_forwarding(self):
+        import sys
+        path = Path('examples/functions.apl')
+        cmd = [sys.executable, 'tools/workflow.py', '--compiler', self.compiler,
+               'context', path, 'savings']
+        self.assertEqual(subprocess.check_output(cmd), self.card(path, 'savings'))
+        self.assertEqual(subprocess.check_output(cmd+['--implementation']),
+                         self.card(path, 'savings', 'impl'))
+        failed = subprocess.run(cmd+['--bytes', '1'], capture_output=True)
+        self.assertEqual(failed.returncode, 1)
+        self.assertEqual(json.loads(failed.stderr)['status'], 'failed')
+        self.assertFalse(failed.stdout)

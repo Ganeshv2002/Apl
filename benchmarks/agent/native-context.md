@@ -37,8 +37,16 @@ The new form omits repeated fields and the already known single-file
 location. It uses the edit tool's revision convention. Existing numeric
 levels are unchanged (final L2 median 1.805 ms, 1,156 tokens).
 
-The final rerun of the original Python comparison still took 49.695 ms
-median at L2 versus 41.739 ms for Claude. The original Python entry point
-retains interpreter and import overhead. Use the native command to realize
-the latency reduction. The proof workload again passed all 12 repetitions
-per edit type, including exact invalidation assertions.
+## Python compatibility entry point
+
+Before deferring the interpreter and ledger imports, L2 through the Python
+entry point took 49.695 ms median versus 41.739 ms for Claude. After
+deferring them it took 33.978 ms versus 39.352 ms in the same sweep.
+All 70 decoded cards matched the saved main responses. Both reruns passed
+the proof workload, including exact invalidation assertions. Use the native
+command for the lowest startup overhead.
+
+[Per-symbol measurements](native-samples.csv) include all seven fresh
+process timings per native stage and all eight paired timings for the
+implementation comparison. The Python columns use one process each for
+the initial baseline and the final rerun. Times are milliseconds.

@@ -3,9 +3,68 @@ import argparse
 import json
 import subprocess
 import sys
+from pathlib import Path
+
+
+def wire(data):
+    return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--compiler', type=Path, default=Path('build/aplc'))
+    commands = parser.add_subparsers(dest='action', required=True)
+    for action in ['context', 'check', 'find', 'tokens', 'run']:
+        cmd = commands.add_parser(action)
+        cmd.add_argument('path', type=Path)
+        if action == 'run':
+            cmd.add_argument('--inputs', type=int, nargs='*', default=[])
+            cmd.add_argument('--key')
+            cmd.add_argument('--ledger', type=Path, default=Path('build/results.sqlite'))
+            mode = cmd.add_mutually_exclusive_group()
+            mode.add_argument('--record', type=Path)
+            mode.add_argument('--replay', type=Path)
+        if action == 'check':
+            cmd.add_argument('--capture', action='store_true')
+        if action == 'context':
+            cmd.add_argument('symbol')
+            detail = cmd.add_mutually_exclusive_group()
+            detail.add_argument('--level', type=int, choices=range(5), default=2)
+            detail.add_argument('--implementation', action='store_true')
+            cmd.add_argument('--bytes', type=int, default=2048)
+        if action == 'find':
+            cmd.add_argument('--requirement', required=True)
+    return parser.parse_args()
+
+
+def native_card(args):
+    level = 'impl' if args.implementation else str(args.level)
+    try:
+        proc = subprocess.run([args.compiler.resolve(), 'card', args.path, args.symbol,
+                               level, str(args.bytes)], capture_output=True)
+        if not proc.returncode:
+            sys.stdout.buffer.write(proc.stdout)
+            return 0
+        message = proc.stderr.decode().strip()
+        try:
+            error = json.loads(message)
+        except ValueError:
+            error = message
+    except OSError as exc:
+        error = str(exc)
+    print(wire(dict(status='failed', error=error)), file=sys.stderr)
+    return 1
+
+
+# Finish native CLI requests before loading the interpreter and execution ledger.
+if __name__ == '__main__':
+    args = arguments()
+    if args.action == 'context':
+        sys.exit(native_card(args))
+
+
 import sqlite3
 import tempfile
-from pathlib import Path
 
 if __package__:
     from . import project, execution
@@ -13,10 +72,6 @@ if __package__:
 else:
     import project, execution
     from agent import call, revision
-
-
-def wire(data):
-    return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
 
 
 def context(compiler, source, symbol, level, budget, location=None):
@@ -95,31 +150,11 @@ def check(compiler, source, cases=()):
                     symbolic_inputs=proof['symbolic_inputs'], tests=project.validate(compiler, source, binary, cases))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--compiler', type=Path, default=Path('build/aplc'))
-    commands = parser.add_subparsers(dest='action', required=True)
-    for action in ['context', 'check', 'find', 'tokens', 'run']:
-        cmd = commands.add_parser(action)
-        cmd.add_argument('path', type=Path)
-        if action == 'run':
-            cmd.add_argument('--inputs', type=int, nargs='*', default=[])
-            cmd.add_argument('--key')
-            cmd.add_argument('--ledger', type=Path, default=Path('build/results.sqlite'))
-            mode = cmd.add_mutually_exclusive_group()
-            mode.add_argument('--record', type=Path)
-            mode.add_argument('--replay', type=Path)
-        if action == 'check':
-            cmd.add_argument('--capture', action='store_true')
-        if action == 'context':
-            cmd.add_argument('symbol')
-            detail = cmd.add_mutually_exclusive_group()
-            detail.add_argument('--level', type=int, choices=range(5), default=2)
-            detail.add_argument('--implementation', action='store_true')
-            cmd.add_argument('--bytes', type=int, default=2048)
-        if action == 'find':
-            cmd.add_argument('--requirement', required=True)
-    args = parser.parse_args()
+def main(args=None):
+    if args is None:
+        args = arguments()
+    if args.action == 'context':
+        return native_card(args)
     compiler = args.compiler.resolve()
     try:
         if args.action == 'tokens':
@@ -130,13 +165,6 @@ def main():
             source, _ = project.load(compiler, args.path)
             with tempfile.TemporaryDirectory() as tmp:
                 result = execution.execute(args.path, source, compiler, build, Path(tmp), args)
-        elif args.action == 'context':
-            proc = subprocess.run([compiler, 'card', args.path, args.symbol,
-                                   'impl' if args.implementation else str(args.level), str(args.bytes)], capture_output=True)
-            if proc.returncode:
-                raise ValueError(proc.stderr.decode().strip())
-            sys.stdout.buffer.write(proc.stdout)
-            return 0
         else:
             source, _ = project.load(compiler, args.path)
             execution.policy(args.path)
@@ -162,4 +190,4 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    sys.exit(main(args))
