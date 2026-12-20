@@ -93,7 +93,7 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
         if cache.get(n)==Some(&f.tokens) && f.calls.is_disjoint(&changed) {
             reused.push(quote(n));
         } else {
-            proof.verify(&src,n!="main");
+            proof.verify(&src,n);
             inferred.extend(invariants::generate(&src,n,f,&funcs));
             changed.insert(n.clone());
             verified.push(quote(n));

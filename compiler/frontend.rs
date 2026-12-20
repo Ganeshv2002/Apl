@@ -451,6 +451,22 @@ impl<'a> Parser<'a> {
             fail(self.src,self.offset,"E001","Expected a scalar return type");
         }
         let returns=self.advance().to_owned();
+        let mut allowed=None;
+        if self.token=="effects" {
+            self.advance();
+            self.take("{");
+            let mut names=BTreeSet::new();
+            while self.token!="}" {
+                if !matches!(self.token,"args"|"stdout"|"scoped_threads") || !names.insert(self.token.to_string()) {
+                    fail(self.src,self.offset,"E035","Unknown or repeated effect");
+                }
+                self.advance();
+                if self.token!="," {break;}
+                self.advance();
+            }
+            self.take("}");
+            allowed=Some(names);
+        }
         self.take("{");
         let signature=self.src[first..self.previous_end-1].trim_end().to_string();
         let mut groups=Vec::new();
@@ -544,7 +560,7 @@ impl<'a> Parser<'a> {
         self.take("}");
         self.functions.insert(symbol.into(),Function{
             tokens:std::mem::take(&mut self.tokens),
-            signature,params,types,returns,groups,requires,ensures,result:expr,return_keyword,return_span,
+            allowed,signature,params,types,returns,groups,requires,ensures,result:expr,return_keyword,return_span,
             calls:std::mem::take(&mut self.calls),metadata:fields,start:first,end,
         });
         symbol.into()

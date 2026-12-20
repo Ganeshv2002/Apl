@@ -10,6 +10,7 @@ pub struct Program {
 }
 
 pub struct Function {
+    pub allowed: Option<BTreeSet<String>>,
     pub signature: String,
     pub returns: String,
     pub tokens: Vec<String>,

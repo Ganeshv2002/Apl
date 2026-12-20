@@ -7,8 +7,10 @@ import tempfile
 from pathlib import Path
 
 if __package__:
+    from . import project
     from .agent import call, revision
 else:
+    import project
     from agent import call, revision
 
 
@@ -16,9 +18,11 @@ def wire(data):
     return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
 
 
-def context(compiler, source, symbol, level, budget):
+def context(compiler, source, symbol, level, budget, location=None):
     info = call(compiler, 'deps', source, symbol)
     card = {'symbol': symbol, 'line': info['line']}
+    if location:
+        card.update(location)
     fields = [('signature', 'context'), ('contracts', 'effects'),
               ('calls', 'callers', 'dependencies', 'recheck'), ('revision', 'code')]
     info['revision'] = revision(source)
@@ -40,10 +44,13 @@ def find(compiler, path, req):
         raise ValueError('No APL sources')
     hits = []
     for file in files:
-        data = call(compiler, 'context', file.read_bytes())
+        source, locations = project.load(compiler, file)
+        data = call(compiler, 'context', source)
         for fn in data.get('functions', [data]):
             if fn['context'].get('req') == req:
-                hits.append(dict(file=str(file), symbol=fn['symbol'], line=fn['line']))
+                item = dict(symbol=fn['symbol'], **locations[fn['symbol']])
+                if item not in hits:
+                    hits.append(item)
     return dict(req=req, matches=hits)
 
 
@@ -80,11 +87,11 @@ def build(compiler, source, folder):
     return binary, json.loads(proc.stdout)
 
 
-def check(compiler, source):
+def check(compiler, source, cases=()):
     with tempfile.TemporaryDirectory() as tmp:
         binary, proof = build(compiler, source, Path(tmp))
         return dict(status='passed', proof=proof['status'], native='built',
-                    symbolic_inputs=proof['symbolic_inputs'], tests=0)
+                    symbolic_inputs=proof['symbolic_inputs'], tests=project.validate(compiler, source, binary, cases))
 
 
 def main():
@@ -94,6 +101,8 @@ def main():
     for action in ['context', 'check', 'find', 'tokens']:
         cmd = commands.add_parser(action)
         cmd.add_argument('path', type=Path)
+        if action == 'check':
+            cmd.add_argument('--capture', action='store_true')
         if action == 'context':
             cmd.add_argument('symbol')
             cmd.add_argument('--level', type=int, choices=range(5), default=2)
@@ -108,9 +117,18 @@ def main():
         elif args.action == 'find':
             result = find(compiler, args.path, args.requirement)
         elif args.action == 'context':
-            result = context(compiler, args.path.read_bytes(), args.symbol, args.level, args.bytes)
+            source, locations = project.load(compiler, args.path)
+            result = context(compiler, source, args.symbol, args.level, args.bytes, locations[args.symbol])
         else:
-            result = check(compiler, args.path.read_bytes())
+            source, _ = project.load(compiler, args.path)
+            path = project.case_path(args.path)
+            cases = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+            try:
+                result = check(compiler, source, cases)
+            except ValueError as failure:
+                if args.capture and str(failure).startswith('{'):
+                    project.capture(args.path, json.loads(str(failure)))
+                raise
         print(wire(result))
         return 0
     except (ValueError, TypeError, KeyError, OSError) as exc:

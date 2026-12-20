@@ -1,0 +1,2 @@
+{"symbol":"pay_clamp","inputs":{"n":-9},"expected":0}
+{"symbol":"main","inputs":{"gross":250},"expected":250}

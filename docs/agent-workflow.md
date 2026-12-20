@@ -28,3 +28,28 @@ The earlier token study's 320 is calibration-subtracted. From its published sess
 figures, APL fell from 73,981 to 68,148 (7.9%). Enhanced Rust was 68,074 in a
 different run. No raw trial records were provided here to establish a winner.
 The quickstart, language and tools changed together. Keep A05 frozen.
+
+## Projects, effects and deterministic examples
+
+```sh
+python3 tools/workflow.py check examples/workflow/modules/main.apl
+python3 tools/workflow.py context examples/workflow/modules/main.apl pay_clamp
+python3 tools/workflow.py check build/failing.apl --capture
+```
+
+The project loader resolves leading `import pay` directives to sibling `pay.aplm`
+files. Export functions as `pay_name`. Imports must be direct and acyclic.
+Modules share one compilation unit and declaration order. Use function-only
+libraries. Compiler diagnostics refer to the combined unit, while lookup returns
+original file locations. Raw aplc and single-file edits take standalone sources.
+
+After a return type, `effects {}` enforces purity and `effects {args, stdout}`
+permits argument access and printing. A concurrent group adds `scoped_threads`
+to every caller. Omit the clause to infer effects without a ceiling.
+
+The check command reads sibling NAME.cases.jsonl entries. See the modules example.
+Helper cases execute in the deterministic interpreter over typed IR. Entry cases
+also run the built binary. Only explicit i64 inputs are supported. No time, network
+or random APIs exist in this subset. A failed symbolic proof with --capture adds
+a deduplicated contract replay case and still fails. A witness does not provide an
+expected output. Keep independent expected-value cases to catch weakened contracts.
