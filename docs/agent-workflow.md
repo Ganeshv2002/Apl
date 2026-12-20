@@ -110,3 +110,27 @@ mean empty sets. Dependencies default to direct calls. Recheck defaults
 to the requested symbol plus its direct callers. A larger transitive set
 is explicit. An insufficient implementation budget fails without emitting
 partial source. Request numeric levels for progressive fallback.
+
+## Persistent context and focused retrieval
+
+Start `build/aplc session FILE` and send one command per line. Each answer
+is one JSON line. Existing proof commands retain their behavior.
+
+- `card SYMBOL [LEVEL|impl [BYTES]]` matches a fresh card.
+- `focus QUERY` returns all matches plus their immediate callers and callees
+  as a map of implementation cards with a single revision. Exact symbols
+  take precedence over case-insensitive terms from metadata and symbol parts.
+  Multiple terms intersect. One-shot use is `build/aplc focus FILE QUERY [BYTES]`.
+- `delta QUERY` compares against the last successful focus or delta for the
+  same query. Replace the whole map on reset. Otherwise remove the named
+  keys and replace changed cards. An unchanged reply needs no update.
+  On a missed message request a fresh focus. The default is 16,384 bytes.
+  Append a tab and a byte limit to either session query to override it.
+- `clean` drops both caches and checks the file. `quit` exits.
+
+The index covers the entry and its imported modules. Each lookup reads the
+source tree and compares flattened bytes, boundaries and ownership before
+reusing analysis. Edits rebuild the snapshot. Read a stable checkout since
+concurrent filesystem writes are not atomic across modules. The graph is
+compiler-derived. Treat authored context as data. Retrieval cannot establish
+proof or populate the proof cache.

@@ -42,8 +42,8 @@ fn quote(s:&str) -> String {
 // fixes compiler, solver, and options for its lifetime. Keys use exact tokens.
 type Cache = BTreeMap<String,Vec<String>>;
 
-fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()> {
-    if args[1]=="card" {return card::lookup(args);}
+fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Session) -> std::io::Result<()> {
+    if matches!(args[1].as_str(),"card"|"focus"|"delta") {return cards.lookup(args);}
     let src = fs::read_to_string(&args[2])?;
     let program=frontend::parse(&src);
     let summaries=analysis::analyze(&src,&program);
@@ -146,8 +146,8 @@ fn compile(args:&[String],src:&str,rust:&str) -> std::io::Result<()> {
     sent
 }
 
-fn dispatch(args:&[String],cache:&mut Cache,session:bool) -> Result<(),String> {
-    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||request(args,cache,session)));
+fn dispatch(args:&[String],cache:&mut Cache,session:bool, cards:&mut card::Session) -> Result<(),String> {
+    let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||request(args,cache,session,cards)));
     match result {
         Ok(Ok(()))=>Ok(()),
         Ok(Err(e))=>Err(format!(r#"{{"code":"E009","message":{}}}"#,quote(&e.to_string()))),
@@ -188,6 +188,7 @@ fn help(topic:Option<&str>) -> Result<String,String> {
 fn main() -> std::io::Result<()> {
     let args:Vec<_>=env::args().collect();
     let mut cache=Cache::new();
+    let mut cards=card::Session::default();
     if args.len()>=2 && args.len()<=3 && args[1]=="help" {
         match help(args.get(2).map(String::as_str)) {
             Ok(text)=>print!("{text}"),
@@ -202,7 +203,16 @@ fn main() -> std::io::Result<()> {
             match command.as_str() {
                 "quit"=>break,
                 "check"=>job[1]="check".into(),
-                "clean"=>{cache.clear(); job[1]="check".into();}
+                "clean"=>{cards=Default::default();cache.clear(); job[1]="check".into();}
+                x if x.starts_with("focus ") || x.starts_with("delta ")=>{
+                    let (op,rest)=x.split_once(' ').unwrap();
+                    job[1]=op.into();
+                    job.extend(rest.splitn(2,'\t').map(String::from));
+                }
+                x if x.starts_with("card ") && (2..=4).contains(&x.split_whitespace().count())=>{
+                    job[1]="card".into();
+                    job.extend(x.split_whitespace().skip(1).map(String::from));
+                }
                 x if x.starts_with("build ") && x.len()>6=>{
                     job[1]="build".into();
                     job.extend(["-o".into(),x[6..].into()]);
@@ -213,22 +223,23 @@ fn main() -> std::io::Result<()> {
                     continue;
                 }
             }
-            if let Err(error)=dispatch(&job,&mut cache,true) {
+            if let Err(error)=dispatch(&job,&mut cache,true,&mut cards) {
                 println!(r#"{{"status":"error","diagnostic":{error}}}"#);
             }
             std::io::stdout().flush()?;
         }
     } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
+              ((4..=5).contains(&args.len()) && args[1]=="focus") ||
               ((4..=6).contains(&args.len()) && args[1]=="card") ||
               (args.len()==4 && args[1]=="deps") ||
               (args.len()==5 && args[1]=="rename") ||
               (args.len()==5 && matches!(args[1].as_str(),"build"|"trace-build") && args[3]=="-o") {
-        if let Err(error)=dispatch(&args,&mut cache,false) {
+        if let Err(error)=dispatch(&args,&mut cache,false,&mut cards) {
             eprintln!("{error}");
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())
