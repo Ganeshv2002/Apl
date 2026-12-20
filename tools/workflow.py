@@ -3,14 +3,15 @@ import argparse
 import json
 import subprocess
 import sys
+import sqlite3
 import tempfile
 from pathlib import Path
 
 if __package__:
-    from . import project
+    from . import project, execution
     from .agent import call, revision
 else:
-    import project
+    import project, execution
     from agent import call, revision
 
 
@@ -77,11 +78,11 @@ def tokens(path):
     return totals
 
 
-def build(compiler, source, folder):
+def build(compiler, source, folder, trace=False):
     path = folder/'source.apl'
     path.write_bytes(source)
     binary = folder/'program'
-    proc = subprocess.run([compiler, 'build', path, '-o', binary], capture_output=True, text=True)
+    proc = subprocess.run([compiler, 'trace-build' if trace else 'build', path, '-o', binary], capture_output=True, text=True)
     if proc.returncode:
         raise ValueError(proc.stderr.strip().splitlines()[-1] if proc.stderr else 'Build failed')
     return binary, json.loads(proc.stdout)
@@ -98,9 +99,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compiler', type=Path, default=Path('build/aplc'))
     commands = parser.add_subparsers(dest='action', required=True)
-    for action in ['context', 'check', 'find', 'tokens']:
+    for action in ['context', 'check', 'find', 'tokens', 'run']:
         cmd = commands.add_parser(action)
         cmd.add_argument('path', type=Path)
+        if action == 'run':
+            cmd.add_argument('--inputs', type=int, nargs='*', default=[])
+            cmd.add_argument('--key')
+            cmd.add_argument('--ledger', type=Path, default=Path('build/results.sqlite'))
+            mode = cmd.add_mutually_exclusive_group()
+            mode.add_argument('--record', type=Path)
+            mode.add_argument('--replay', type=Path)
         if action == 'check':
             cmd.add_argument('--capture', action='store_true')
         if action == 'context':
@@ -116,11 +124,16 @@ def main():
             result = tokens(args.path)
         elif args.action == 'find':
             result = find(compiler, args.path, args.requirement)
+        elif args.action == 'run':
+            source, _ = project.load(compiler, args.path)
+            with tempfile.TemporaryDirectory() as tmp:
+                result = execution.execute(args.path, source, compiler, build, Path(tmp), args)
         elif args.action == 'context':
             source, locations = project.load(compiler, args.path)
             result = context(compiler, source, args.symbol, args.level, args.bytes, locations[args.symbol])
         else:
             source, _ = project.load(compiler, args.path)
+            execution.policy(args.path)
             path = project.case_path(args.path)
             cases = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
             try:
@@ -131,7 +144,7 @@ def main():
                 raise
         print(wire(result))
         return 0
-    except (ValueError, TypeError, KeyError, OSError) as exc:
+    except (ValueError, TypeError, KeyError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
         try:
             error = json.loads(str(exc))
             if isinstance(error, dict) and 'counterexample' in error:

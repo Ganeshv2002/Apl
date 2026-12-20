@@ -53,3 +53,41 @@ also run the built binary. Only explicit i64 inputs are supported. No time, netw
 or random APIs exist in this subset. A failed symbolic proof with --capture adds
 a deduplicated contract replay case and still fails. A witness does not provide an
 expected output. Keep independent expected-value cases to catch weakened contracts.
+
+## Typed errors and runtime contracts
+
+```sh
+python3 tools/workflow.py check examples/workflow/status.apl
+python3 tools/workflow.py check examples/workflow/divide.apl
+python3 tools/workflow.py run examples/workflow/cap.apl --key pay-1 --inputs 500
+python3 tools/workflow.py run examples/parallel.apl --record build/trace.json
+python3 tools/workflow.py run examples/parallel.apl --replay build/trace.json
+```
+
+[Eligibility](../examples/workflow/status.apl) demonstrates a closed status type.
+Helpers can return a named variant. Bind the result and match every variant exactly
+once. E036 rejects missing and duplicate arms, unknown variants, arithmetic and casts.
+Variants carry no payload. The compiler checks matches for exhaustiveness but does
+not force consumption of every status. Entry points still return integers or domains.
+
+[Checked division](../examples/workflow/divide.apl) distinguishes a zero divisor
+from signed overflow. On success it returns the quotient. Only the selected recovery
+expression executes. Use div_or if both errors share the same fallback.
+
+The optional NAME.policy.json file applies to workflow run. Check validates its
+schema. The Linux runner enforces wall_ms for the child process including startup
+and address_mib as a virtual address-space ceiling. Compilation and lock waits
+are outside this budget. Timeouts reject the run. Raw executables bypass the runner.
+
+With idempotent enabled, provide --key. The local SQLite ledger at build/results.sqlite
+stores successful results per absolute entry path and key. Reusing a key with changed
+inputs, policy or linked source fails. Keep the same ledger for retries. Concurrent
+writers serialize and a crash before commit can allow re-execution. This covers local
+calculations only. External payments and distributed exactly-once delivery are outside scope.
+
+Trace builds log worker starts (+) and finishes (-) using IDs assigned by parent spawn
+order. Replay binds the combined source revision, uses recorded inputs and checks the
+event sequence and integer result. Trace files must be new when recording. Use a trusted
+trace and the same toolchain. A 10 second default deadline bounds stalled replays.
+Tracing and result caching are mutually exclusive. Instruction interleavings, kernel
+events and incomplete crash traces are outside this model.

@@ -27,6 +27,10 @@ This project is independent of the established APL array language.
 
 ## Agent tooling
 
+[Project workflow](docs/agent-workflow.md) covers requirement lookup, local modules, effect limits,
+typed errors, example replay, execution policies and whole-session token accounting.
+Run `python3 tools/workflow.py check examples/workflow/modules/main.apl` after building aplc.
+
 Agents should start with the [agent quickstart](docs/agent-quickstart.md) (about 600 tokens) or `build/aplc help`, and use `build/aplc help TOPIC` for anything else. The [guards example](examples/agent/guards.apl) shows `max`, `div_or`, `&&`/`||` conditions and the `I64_MIN`/`I64_MAX` constants. Proof errors name the violated clause and include a repair hint. `tools/agent.py edit` patches whole functions, return expressions and contract clauses in one verified transaction, and `audit` suggests stronger `ensures` clauses. See the [token study](benchmarks/agent/token-study.md) for the measurements behind these changes.
 
 See the [six development checkpoints](benchmarks/agent/phases.md) for reproducible comparisons. The [usage guide](docs/usage.md#persistent-proof-reuse) covers cross-process proof reuse, symbol context, atomic edits and contract audits. The [typed contribution example](examples/domains/contribution.apl) uses distinct integer domains for cents and basis points. A05 stays on its original language snapshot.
@@ -183,5 +187,3 @@ Try `check`, then change the savings divisor from 20 to 25, save, and send `chec
 Keys contain the exact token sequence of each declaration, including signatures, defaults, contracts and expressions. Comments, whitespace and non-executable context are excluded. Every request parses the file and resolves calls in bodies, contracts and concurrent groups. The compiler checks dependencies first. A change propagates to all callers even if the helper's contract stayed the same. Unused declarations are verified too. Removing a referenced function is an error. Proof expansion is limited to 100,000 nodes per call expansion.
 
 The cache holds only the last successful revision in memory. Session errors include a diagnostic and leave earlier successful proofs intact unless you used clean. Inspect status before using a previously built executable. Ordinary one-shot commands, new sessions and the Python verifier start clean. Use the separate cached command to reuse proofs across restarts. The cache does not cover multiple files or incremental Rust code generation. See the [edit benchmark](benchmarks/incremental.md).
-
-[Agent workflow and full-session token accounting](docs/agent-workflow.md)

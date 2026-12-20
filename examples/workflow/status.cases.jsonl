@@ -1,0 +1,3 @@
+{"symbol":"main","inputs":{"amount":-1},"expected":0}
+{"symbol":"main","inputs":{"amount":42},"expected":42}
+{"symbol":"main","inputs":{"amount":401},"expected":400}

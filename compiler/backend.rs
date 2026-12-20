@@ -54,7 +54,7 @@ fn checks(cs:&[Predicate],code:&str)->String {
         format!("    if {} {{ eprintln!(\"{code}\"); std::process::exit(1); }}\n",conditions.join(" || "))
     }
 
-pub fn emit(symbol:&str,f:&Function)->String {
+pub fn emit(symbol:&str,f:&Function,trace:bool)->String {
     let params=f.params.iter().map(|(k,_)|format!("{}: i64",variable(k))).collect::<Vec<_>>();
     let mut out=if symbol=="main" {String::from("fn main() {\n")}
                 else {format!("fn apl_{symbol}({}) -> i64 {{\n",params.join(", "))};
@@ -75,7 +75,11 @@ pub fn emit(symbol:&str,f:&Function)->String {
                 let names=pending.iter().map(|(n,_)|format!("v_{n}")).collect::<Vec<_>>().join(", ");
                 out.push_str(&format!("    let ({names}) = std::thread::scope(|scope| {{\n"));
                 for (n,val) in &pending {
-                    out.push_str(&format!("        let h_{n} = scope.spawn(move || {val});\n"));
+                    if trace {
+                        out.push_str(&format!("        let id_{n} = apl_schedule::child();\n        let h_{n} = scope.spawn(move || apl_schedule::worker(id_{n}, || {val}));\n"));
+                    } else {
+                        out.push_str(&format!("        let h_{n} = scope.spawn(move || {val});\n"));
+                    }
                 }
                 for (n,_) in &pending {
                     out.push_str(&format!("        let r_{n} = h_{n}.join();\n"));

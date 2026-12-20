@@ -1,0 +1,42 @@
+// Debug builds serialize observable worker start and finish events.
+// The parent allocates stable IDs before spawning, including nested groups.
+mod apl_schedule {
+    use std::{cell::RefCell, collections::VecDeque, sync::{Condvar, Mutex, OnceLock}};
+    thread_local! {
+        static CURRENT: RefCell<(String,usize)> = RefCell::new(("0".into(),0));
+    }
+    static QUEUE: OnceLock<Mutex<Option<VecDeque<String>>>> = OnceLock::new();
+    static WAKE: Condvar = Condvar::new();
+
+    pub fn child() -> String {
+        CURRENT.with(|state| {
+            let mut parent = state.borrow_mut();
+            parent.1 += 1;
+            format!("{}.{}",parent.0,parent.1)
+        })
+    }
+
+    fn event(id: String) {
+        let lock = QUEUE.get_or_init(|| Mutex::new(std::env::var("APL_SCHEDULE").ok()
+            .map(|s|s.split_whitespace().map(String::from).collect())));
+        let mut queue = lock.lock().unwrap();
+        while let Some(order) = queue.as_mut() {
+            if order.front() == Some(&id) {
+                order.pop_front();
+                break;
+            }
+            if !order.contains(&id) {std::process::exit(42);}
+            queue = WAKE.wait(queue).unwrap();
+        }
+        eprintln!("{id}");
+        WAKE.notify_all();
+    }
+
+    pub fn worker(id:String, run:impl FnOnce()->i64) -> i64 {
+        CURRENT.with(|state| *state.borrow_mut()=(id.clone(),0));
+        event(format!("+{id}"));
+        let value = run();
+        event(format!("-{id}"));
+        value
+    }
+}

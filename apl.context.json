@@ -175,7 +175,7 @@
         "summary.captures.push"
       ],
       "compiler/backend.rs": [
-        "scope.spawn(move",
+        "scope.spawn(move || {val}",
         "h_{n}.join()"
       ]
     }

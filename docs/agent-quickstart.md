@@ -11,14 +11,14 @@ Read this instead of the full guide. For a topic, run `aplc help TOPIC` (`aplc h
 ```
 fn helper(x: Int, y: Int) -> Int {
     requires x >= 0 && y >= 0      // && splits into separate clauses
-    ensures result <= x + y
+    ensures result == min(x, y)
     return min(x, y)
 }
 fn main() -> Int {
     input a = 7                    // CLI argument 1; 7 is the default
-    let b = a * 2                  // immutable binding
+    let b = a / 2                  // immutable binding
     requires a >= 0
-    return if a > 0 && b != 0 || a == I64_MAX { helper(a, b) } else { 0 }
+    return if a > 0 && b != 0 { helper(a, b) } else { 0 }
 }
 ```
 - Order inside a function: bindings, then `requires`, then `ensures`, then `return`. `main` takes no parameters; it reads `input`s positionally from the command line.

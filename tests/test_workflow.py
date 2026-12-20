@@ -90,3 +90,73 @@ class Workflow(unittest.TestCase):
             case = json.loads(w.project.case_path(file).read_text())
             self.assertEqual(case['symbol'], 'cap')
             self.assertEqual(w.check(self.compiler, CAP.read_bytes(), [case])['tests'], 1)
+
+    def test_typed_errors(self):
+        for name in ('divide', 'status'):
+            path = CAP.with_name(name+'.apl')
+            source = path.read_bytes()
+            cases = [json.loads(line) for line in w.project.case_path(path).read_text().splitlines()]
+            self.assertEqual(w.check(self.compiler, source, cases)['tests'], 3)
+            missing = b'Overflow -> I64_MAX' if name == 'divide' else b'AboveLimit -> 400'
+            for replacement in [b'', b'Other -> 0', b'Negative -> 0']:
+                with self.assertRaisesRegex(ValueError, 'E036'):
+                    call(self.compiler, 'ir', source.replace(missing, replacement))
+        for expr in (b'Int(status)', b'status + status'):
+            with self.assertRaisesRegex(ValueError, 'E036'):
+                call(self.compiler, 'ir', source.replace(b'Eligible -> amount', b'Eligible -> '+expr))
+        with self.assertRaisesRegex(ValueError, 'E033'):
+            call(self.compiler, 'ir', source.replace(b'Eligibility(status)', b'Eligibility(amount)'))
+
+    def test_record_replay(self):
+        from argparse import Namespace
+        entry = Path('examples/parallel.apl')
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder/'run.json'
+            args = Namespace(record=path, replay=None, inputs=[], key=None)
+            def execute(src):
+                return w.execution.execute(entry, src, self.compiler, w.build, folder, args)
+            source = entry.read_bytes()
+            actual = execute(source)
+            self.assertEqual(len(actual['events']), 4)
+            args.record, args.replay = None, path
+            with self.assertRaisesRegex(ValueError, 'matching source'):
+                execute(source+b'\n')
+            trace = json.loads(path.read_text())
+            # Force a specific legal schedule even if recording was different.
+            trace['events'] = ['+0.2','+0.1','-0.1','-0.2']
+            path.write_text(json.dumps(trace))
+            replay = execute(source)
+            self.assertEqual(replay['events'], trace['events'])
+            self.assertEqual(replay['result'], 600)
+            trace['events'] = []
+            path.write_text(json.dumps(trace))
+            with self.assertRaisesRegex(ValueError, 'failed'):
+                execute(source)
+
+    def test_policy_and_idempotency(self):
+        from argparse import Namespace
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            args = Namespace(record=None, replay=None, inputs=[500], key=None, ledger=folder/'results')
+            source = CAP.read_bytes()
+            def execute():
+                return w.execution.execute(CAP, source, self.compiler, w.build, folder, args)
+            with self.assertRaisesRegex(ValueError, 'requires --key'):
+                execute()
+            args.key = 'pay-9'
+            self.assertFalse(execute()['reused'])
+            self.assertEqual(execute(), {'result':400,'reused':True})
+            args.inputs = [501]
+            with self.assertRaisesRegex(ValueError, 'already bound'):
+                execute()
+            (folder/'x.policy.json').write_text('{"wall_ms":-1}')
+            with self.assertRaisesRegex(ValueError, 'wall_ms'):
+                w.execution.policy(folder/'x.apl')
+            with self.assertRaisesRegex(ValueError, 'wall time'):
+                w.execution.run('/bin/sleep', [1], {'wall_ms':10})
+
+    def test_embedded_quickstart_proves(self):
+        guide = w.subprocess.check_output([self.compiler, 'help'])
+        sample = guide.split(b'\x60\x60\x60')[1]
+        self.assertEqual(call(self.compiler, 'check', sample)['status'], 'proved')

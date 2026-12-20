@@ -1,0 +1,3 @@
+{"symbol":"main","inputs":{"amount":-9223372036854775808,"count":-1},"expected":9223372036854775807}
+{"symbol":"main","inputs":{"amount":7,"count":0},"expected":0}
+{"symbol":"main","inputs":{"amount":7,"count":2},"expected":3}

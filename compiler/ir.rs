@@ -4,6 +4,7 @@ use std::collections::{BTreeMap,BTreeSet};
 use super::{fail,proof::Proof};
 
 pub struct Program {
+    pub errors:BTreeMap<String,Vec<String>>,
     pub order: Vec<String>,
     pub functions: BTreeMap<String, Function>,
     pub records: BTreeMap<String, Vec<String>>,

@@ -37,12 +37,16 @@ impl Scope<'_> {
             Kind::Read(n)=>self.names[n].clone(),
             Kind::Convert(target,value)=>{
                 let from=self.infer(value);
+                if self.program.errors.contains_key(&from) {fail(self.src,e.pos,"E036","Cannot cast error values");}
                 if target!="Int" {same(self.src,e.pos,"Int",&from);}
                 target.clone()
             }
             Kind::Binary(op,a,b)=>{
                 let left=self.infer(a);
                 let right=self.infer(b);
+                if self.program.errors.contains_key(&left) || self.program.errors.contains_key(&right) {
+                    fail(self.src,e.pos,"E036","Cannot use arithmetic on error values");
+                }
                 match op.as_str() {
                     "*" if left=="Int"=>return right,
                     "*"|"/"=>same(self.src,b.pos,"Int",&right),
