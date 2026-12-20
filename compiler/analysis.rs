@@ -66,6 +66,11 @@ pub fn analyze(src:&str,p:&Program)->BTreeMap<String,Summary> {
             summary.effects.extend(dep.effects.iter().cloned());
             dep.callers.insert(name.clone());
         }
+        if let Some(allowed)=&f.allowed {
+            if let Some(effect)=summary.effects.difference(allowed).next() {
+                fail(src,f.start,"E035",&format!("{name} needs effect {effect}"));
+            }
+        }
         super::domains::validate(src,p,f);
         assert_eq!(calls,f.calls,"IR call graph drift");
         map.insert(name.clone(),summary);

@@ -115,10 +115,11 @@ impl Proof {
     pub fn input_count(&self) -> usize {
         self.nodes.iter().filter(|(_,op)|matches!(op,Op::Input(..))).count()
     }
-    pub fn verify(&self,src:&str,helper:bool) {
+    pub fn verify(&self,src:&str,symbol:&str) {
+        let helper=symbol!="main";
         let inputs=self.input_count();
         if helper && inputs>0 {
-            self.symbolic(src,true);
+            self.symbolic(src,symbol);
             return;
         }
         // Constant propagation also checks the concrete defaults of symbolic inputs.
@@ -167,15 +168,16 @@ impl Proof {
                     };
                     if !valid {
                         let (code,violated)=explain(op);
-                        diagnose(src,*pos,code,"Contract failed for concrete values",&violated,&[]);
+                        diagnose(symbol,src,*pos,code,"Contract failed for concrete values",&violated,&[]);
                     }
                     0
                 }
             }
         }
-        if inputs!=0 {self.symbolic(src,false);}
+        if inputs!=0 {self.symbolic(src,symbol);}
     }
-    fn symbolic(&self,src:&str,helper:bool) {
+    fn symbolic(&self,src:&str,symbol:&str) {
+        let helper=symbol!="main";
         let solver=Solver::new();
         let mut script=String::from("(set-option :timeout 3000)\n(define-fun safe ((n Int)) Bool (and (<= (- 9223372036854775808) n) (<= n 9223372036854775807)))\n");
         let mut inputs=Vec::new();
@@ -254,7 +256,7 @@ impl Proof {
                             _ if code=="E011"=>("Call violates precondition",explain(op).1),
                             _=>("Postcondition violated",explain(op).1),
                         };
-                        diagnose(src,*pos,code,msg,&violated,&pairs)
+                        diagnose(symbol,src,*pos,code,msg,&violated,&pairs)
                     }
                     _=>fail(src,*pos,"E018","Proof inconclusive"),
                 }
@@ -288,7 +290,7 @@ fn smt_number(n:i64)->String {
 }
 
 // One diagnostic line with the violated clause, a counterexample and a repair hint.
-fn diagnose(src:&str,pos:usize,code:&str,message:&str,violated:&str,pairs:&[String])->! {
+fn diagnose(symbol:&str,src:&str,pos:usize,code:&str,message:&str,violated:&str,pairs:&[String])->! {
     let line=src[..pos].matches('\n').count()+1;
     let col=src[..pos].rsplit('\n').next().unwrap().chars().count()+1;
     let hint=match (code,message) {
@@ -298,7 +300,7 @@ fn diagnose(src:&str,pos:usize,code:&str,message:&str,violated:&str,pairs:&[Stri
         ("E011",_)=>"Establish the clause before the call: add a requires to the caller, guard the call with if, or clamp the argument with max/min. Callers see the helper body, so a clamp inside the helper also works.",
         _=>"Change the return expression or the ensures clause so it holds for the counterexample.",
     };
-    let mut out=format!(r#"{{"code":"{code}","line":{line},"column":{col},"message":"{message}""#);
+    let mut out=format!(r#"{{"symbol":"{symbol}","code":"{code}","line":{line},"column":{col},"message":"{message}""#);
     if !violated.is_empty() {out.push_str(&format!(r#","violated":{}"#,quote(violated)));}
     if !pairs.is_empty() || message!="Contract failed for concrete values" {
         out.push_str(&format!(r#","counterexample":{{{}}}"#,pairs.join(",")));

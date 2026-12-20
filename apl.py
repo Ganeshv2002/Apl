@@ -91,7 +91,9 @@ class Parser:
         return result.stdout
 
     def program(self):
-        ir = json.loads(self.request('ir'))
+        return self.from_ir(json.loads(self.request('ir')))
+
+    def from_ir(self, ir):
         if ir['schema'] != 1:
             raise ValueError('Unsupported APL IR version')
         starts = [0]+[i+1 for i,c in enumerate(self.source) if c==10]

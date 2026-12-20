@@ -54,11 +54,16 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
         *cache=store.load(&program);
         Some(store)
     } else {None};
-    let ir::Program { order, functions: funcs, records } = &program;
+    let ir::Program { order, functions: funcs, records, .. } = &program;
     let main=&funcs["main"];
     let first=main.start;
     let fields=&main.metadata;
-    let emit=||order.iter().map(|n|backend::emit(n,&funcs[n])).collect::<String>();
+    let trace=args[1]=="trace-build";
+    let emit=|| {
+        let mut code=if trace {include_str!("trace.rs.txt").to_owned()} else {String::new()};
+        for n in order { code.push_str(&backend::emit(n,&funcs[n],trace)); }
+        code
+    };
     if args[1]=="context" {
         if order.len()>1 || !records.is_empty() {
             let entries=order.iter().map(|name| {
@@ -93,7 +98,7 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
         if cache.get(n)==Some(&f.tokens) && f.calls.is_disjoint(&changed) {
             reused.push(quote(n));
         } else {
-            proof.verify(&src,n!="main");
+            proof.verify(&src,n);
             inferred.extend(invariants::generate(&src,n,f,&funcs));
             changed.insert(n.clone());
             verified.push(quote(n));
@@ -104,7 +109,7 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     let removed=cache.keys().filter(|n|!funcs.contains_key(*n)).map(|n|quote(n)).collect::<Vec<_>>();
     let report = format!(r#"{{"status":"proved","symbolic_inputs":{inputs},"verified":[{}],"reused":[{}],"removed":[{}]}}"#,
                           verified.join(","),reused.join(","),removed.join(","));
-    if args[1]=="build" {
+    if matches!(args[1].as_str(),"build"|"trace-build") {
         compile(args,&src,&emit())?;
     }
     if let Some(store)=persistent {
@@ -113,7 +118,7 @@ fn request(args:&[String], cache:&mut Cache, session:bool) -> std::io::Result<()
     } else if session {
         *cache=program.functions.into_iter().map(|(n,f)|(n,f.tokens)).collect();
         println!("{report}");
-    } else if args[1]=="build" {
+    } else if matches!(args[1].as_str(),"build"|"trace-build") {
         // One line tells the agent the proof ran, so it need not run check again.
         let scope=if inputs>0 {"all admissible i64 inputs"} else {"concrete values"};
         println!(r#"{{"status":"proved","symbolic_inputs":{inputs},"scope":"{scope}","output":{}}}"#,quote(&args[4]));
@@ -212,13 +217,13 @@ fn main() -> std::io::Result<()> {
     } else if (args.len()==3 && matches!(args[1].as_str(),"emit-rust"|"context"|"check"|"cached"|"ir"|"invariants")) ||
               (args.len()==4 && args[1]=="deps") ||
               (args.len()==5 && args[1]=="rename") ||
-              (args.len()==5 && args[1]=="build" && args[3]=="-o") {
+              (args.len()==5 && matches!(args[1].as_str(),"build"|"trace-build") && args[3]=="-o") {
         if let Err(error)=dispatch(&args,&mut cache,false) {
             eprintln!("{error}");
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build FILE -o OUTPUT");
+        eprintln!("Usage: aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

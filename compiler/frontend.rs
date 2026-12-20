@@ -13,6 +13,7 @@ pub(super) fn parse(src: &str) -> Program {
         }
         parser.advance();
     }
+    while parser.token=="error" {parser.error_type();}
     while parser.token=="record" {parser.record();}
     let mut order=vec![];
     loop {
@@ -22,11 +23,11 @@ pub(super) fn parse(src: &str) -> Program {
         if done {break;}
     }
     parser.take("");
-    Program { order, functions: parser.functions, records: parser.records }
+    Program { errors:parser.errors, order, functions: parser.functions, records: parser.records }
 }
 
 fn lexer(src:&str)->Parser<'_> {
-    Parser{domains:BTreeSet::new(),tokens:Vec::new(),src,offset:0,previous_end:0,token:"",names:HashSet::new(),
+    Parser{errors:BTreeMap::new(),domains:BTreeSet::new(),tokens:Vec::new(),src,offset:0,previous_end:0,token:"",names:HashSet::new(),
                           records:BTreeMap::new(),objects:BTreeMap::new(),lists:BTreeMap::new(),functions:BTreeMap::new(),calls:BTreeSet::new()}
 }
 
@@ -72,11 +73,12 @@ fn identifier(s: &str) -> bool {
 }
 
 fn reserved(name:&str) -> bool {
-    matches!(name,"fold"|"len"|"if"|"else"|"record"|"fn"|"main"|"Int"|"let"|"return"|"min"|"max"|"div_or"
+    matches!(name,"fold"|"len"|"if"|"else"|"record"|"fn"|"main"|"Int"|"let"|"return"|"min"|"max"|"div_or"|"checked_div"|"error"
         |"I64_MIN"|"I64_MAX"|"requires"|"ensures"|"result"|"concurrent"|"input")
 }
 
 struct Parser<'a> {
+    errors:BTreeMap<String,Vec<String>>,
     domains:BTreeSet<String>,
     tokens:Vec<String>,
     functions:BTreeMap<String,Function>,
@@ -121,10 +123,76 @@ impl<'a> Parser<'a> {
         self.advance();
     }
 
+    fn error_type(&mut self) {
+        self.advance();
+        let name=self.token;
+        if !identifier(name) || reserved(name) || self.domains.contains(name) || self.errors.contains_key(name) {
+            fail(self.src,self.offset,"E036","Invalid or duplicate error type");
+        }
+        self.advance();
+        self.take("{");
+        let mut tags=Vec::new();
+        while self.token!="}" {
+            let tag=self.token;
+            if !identifier(tag) || reserved(tag) || tags.iter().any(|t|t==tag) || tags.len()==64 {
+                fail(self.src,self.offset,"E036","Unknown or duplicate variant or too many variants");
+            }
+            tags.push(self.advance().to_string());
+            if self.token!="," {break;}
+            self.advance();
+        }
+        if tags.len()<2 {fail(self.src,self.offset,"E036","Expected at least two variants");}
+        self.take("}");
+        self.errors.insert(name.to_string(),tags);
+    }
+
+    fn tag(name:&str,i:usize,pos:usize)->Int {
+        let literal=Int{pos,kind:Kind::Literal(i as i64)};
+        Int{pos,kind:Kind::Convert(name.into(),Box::new(literal))}
+    }
+
+    // Match an immutable local, so no branch duplicates an effectful call.
+    fn handle(&mut self,pos:usize,depth:usize)->Int {
+        let name=self.advance();
+        let Some(tags)=self.errors.get(name).cloned() else {
+            fail(self.src,pos,"E036","Unknown error type");
+        };
+        self.take("(");
+        let local=self.token;
+        if !self.names.contains(local) || self.objects.contains_key(local) || self.lists.contains_key(local) {
+            fail(self.src,self.offset,"E036","Match a scalar local");
+        }
+        self.advance();
+        self.take(")");
+        self.take("{");
+        let mut arms=BTreeMap::new();
+        while self.token!="}" {
+            let key=self.token;
+            if !tags.iter().any(|s|s==key) || arms.contains_key(key) {
+                fail(self.src,self.offset,"E036","Unknown or duplicate variant");
+            }
+            self.advance();
+            self.take("->");
+            arms.insert(key,self.expr(1,depth+1));
+            if self.token!="," {break;}
+            self.advance();
+        }
+        if tags.len()!=arms.len() {fail(self.src,self.offset,"E036","Non-exhaustive error match");}
+        self.take("}");
+        let mut result=arms.remove(tags.last().unwrap().as_str()).unwrap();
+        for (i,tag) in tags[..tags.len()-1].iter().enumerate().rev() {
+            let test=Predicate{pos,span:pos..self.previous_end,op:"==".into(),
+                left:Int{pos,kind:Kind::Read(local.to_owned())},right:Self::tag(name,i,pos)};
+            let arm=arms.remove(tag.as_str()).unwrap();
+            result=Int{pos,kind:Kind::Select(Box::new(test),Box::new(arm),Box::new(result))};
+        }
+        result
+    }
+
     fn record(&mut self) {
         self.take("record");
         let name=self.token;
-        if !identifier(name) || reserved(name) || self.domains.contains(name) || self.records.contains_key(name) {
+        if !identifier(name) || reserved(name) || self.domains.contains(name) || self.errors.contains_key(name) || self.records.contains_key(name) {
             fail(self.src,self.offset,"E027","Invalid or duplicate record");
         }
         self.advance();
@@ -172,6 +240,15 @@ impl<'a> Parser<'a> {
                 self.take(")");
                 value
             }
+            "match" if self.errors.contains_key(self.token)=>self.handle(pos,depth),
+            name if self.errors.contains_key(name) && self.token=="."=>{
+                self.advance();
+                let Some(i)=self.errors[name].iter().position(|s|s==self.token) else {
+                    fail(self.src,self.offset,"E036","Unknown error variant");
+                };
+                self.advance();
+                Self::tag(name,i,pos)
+            }
             "fold"|"len"=>{
                 self.take("(");
                 let name=self.token;
@@ -214,7 +291,8 @@ impl<'a> Parser<'a> {
 
                 let no=self.expr(1,depth+1);
                 self.take("}");
-                lower_condition(pos,test,yes,no)
+                let mut size=0;
+                lower_condition(self.src,pos,test,yes,no,&mut size)
             }
             "min"|"max" => {
                 self.take("(");
@@ -227,21 +305,44 @@ impl<'a> Parser<'a> {
             // div_or(n, d, fallback) is sugar for the guarded division agents
             // otherwise write by hand. It lowers to ordinary branches, so the
             // emitter, interpreter and verifiers need no new operation.
-            "div_or" => {
+            "div_or"|"checked_div" => {
                 self.take("(");
                 let n = self.expr(1,depth+1);
                 self.take(",");
                 let d = self.expr(1,depth+1);
-                self.take(",");
-                let fallback = self.expr(1,depth+1);
-                self.take(")");
+                let (zero,overflow)=if word=="div_or" {
+                    self.take(",");
+                    let fallback=self.expr(1,depth+1);
+                    self.take(")");
+                    (fallback.clone(),fallback)
+                } else {
+                    self.take(")");
+                    self.take("{");
+                    let mut errors=BTreeMap::new();
+                    while self.token!="}" {
+                        let tag=self.token;
+                        if !matches!(tag,"DivisionByZero"|"Overflow") || errors.contains_key(tag) {
+                            fail(self.src,self.offset,"E036","Unknown or duplicate division error");
+                        }
+                        self.advance();
+                        self.take("->");
+                        errors.insert(tag,self.expr(1,depth+1));
+                        if self.token!="," {break;}
+                        self.advance();
+                    }
+                    if errors.len()!=2 {fail(self.src,self.offset,"E036","Handle DivisionByZero and Overflow");}
+                    self.take("}");
+                    (errors.remove("DivisionByZero").unwrap(),errors.remove("Overflow").unwrap())
+                };
                 let lit=|v:i64| Int{pos,kind:Kind::Literal(v)};
                 let test=|op:&str,left:Int,right:Int| Box::new(Predicate{pos,span:pos..self.previous_end,op:op.into(),left,right});
+                let mut size=0;
+                for v in [&n,&d,&zero,&overflow] {charge(self.src,pos,&mut size,v);}
                 let quotient=Int::binary(pos,"/",n.clone(),d.clone());
                 let raw=Int{pos,kind:Kind::Convert("Int".into(),Box::new(n))};
-                let minus_one=Int{pos,kind:Kind::Select(test("==",d.clone(),lit(-1)),Box::new(fallback.clone()),Box::new(quotient.clone()))};
+                let minus_one=Int{pos,kind:Kind::Select(test("==",d.clone(),lit(-1)),Box::new(overflow),Box::new(quotient.clone()))};
                 let at_min=Int{pos,kind:Kind::Select(test("==",raw,lit(i64::MIN)),Box::new(minus_one),Box::new(quotient))};
-                Int{pos,kind:Kind::Select(test("==",d,lit(0)),Box::new(fallback),Box::new(at_min))}
+                Int{pos,kind:Kind::Select(test("==",d,lit(0)),Box::new(zero),Box::new(at_min))}
             }
             "I64_MIN" => Int{pos,kind:Kind::Literal(i64::MIN)},
             "I64_MAX" => Int{pos,kind:Kind::Literal(i64::MAX)},
@@ -331,18 +432,23 @@ impl<'a> Parser<'a> {
 
     // if-condition grammar: comparisons joined by && (binds tighter) and ||.
     fn condition(&mut self, depth: usize) -> Condition {
-        let mut any=self.conjunction(depth);
+        let mut count=0;
+        let mut any=self.conjunction(depth,&mut count);
         while self.token=="||" {
             self.advance();
-            any=Condition::Or(Box::new(any),Box::new(self.conjunction(depth)));
+            any=Condition::Or(Box::new(any),Box::new(self.conjunction(depth,&mut count)));
         }
         any
     }
 
-    fn conjunction(&mut self, depth: usize) -> Condition {
+    fn conjunction(&mut self, depth: usize,count:&mut usize) -> Condition {
+        *count+=1;
+        if *count>128 {fail(self.src,self.offset,"E009","Too many comparisons");}
         let start=self.offset;
         let mut all=Condition::Test(self.comparison(start,depth));
         while self.token=="&&" {
+            *count+=1;
+            if *count>128 {fail(self.src,self.offset,"E009","Too many comparisons");}
             self.advance();
             let start=self.offset;
             all=Condition::And(Box::new(all),Box::new(Condition::Test(self.comparison(start,depth))));
@@ -374,7 +480,7 @@ impl<'a> Parser<'a> {
         self.names.clear();
         self.objects.clear();
         self.lists.clear();
-        let keys = ["functionality","architecture","intent","business"];
+        let keys = ["functionality","architecture","intent","business","req"];
         let mut meta = std::collections::BTreeMap::new();
         if self.token == "context" {
             self.advance();
@@ -392,16 +498,23 @@ impl<'a> Parser<'a> {
                 meta.insert(field,&val[1..val.len()-1]);
                 self.advance();
             }
-            if meta.len()!=4 { fail(self.src,self.offset,"E015","Context needs all four fields"); }
+            if !meta.contains_key("intent") {fail(self.src,self.offset,"E015","Context needs intent");}
+            if let Some(req)=meta.get("req") {
+                if !req.bytes().all(|b|b.is_ascii_alphanumeric() || b"-._#".contains(&b)) {
+                    fail(self.src,self.offset,"E015","Invalid requirement ID");
+                }
+            }
             self.advance();
         }
         let first = self.offset;
         self.tokens.clear(); // Ignore metadata, comments and whitespace.
+        // A variant reorder changes the numeric lowering even if a helper is untouched.
+        for (name,tags) in &self.errors {self.tokens.push(format!("#error:{name}:{}",tags.join(",")));}
         let fields=meta.iter().map(|(k,v)|format!("\"{k}\":{}",quote(v))).collect::<Vec<_>>().join(",");
 
         self.take("fn");
         let symbol=self.token;
-        if !identifier(symbol) || (symbol!="main" && reserved(symbol)) || self.domains.contains(symbol) || self.records.contains_key(symbol) || self.functions.contains_key(symbol) {
+        if !identifier(symbol) || (symbol!="main" && reserved(symbol)) || self.errors.contains_key(symbol) || self.domains.contains(symbol) || self.records.contains_key(symbol) || self.functions.contains_key(symbol) {
             fail(self.src,self.offset,"E023","Invalid or duplicate function");
         }
         self.advance();
@@ -434,10 +547,26 @@ impl<'a> Parser<'a> {
         }
         self.take(")");
         self.take("->");
-        if self.token!="Int" && !self.domains.contains(self.token) {
+        if self.token!="Int" && !self.domains.contains(self.token) && !(symbol!="main" && self.errors.contains_key(self.token)) {
             fail(self.src,self.offset,"E001","Expected a scalar return type");
         }
         let returns=self.advance().to_owned();
+        let mut allowed=None;
+        if self.token=="effects" {
+            self.advance();
+            self.take("{");
+            let mut names=BTreeSet::new();
+            while self.token!="}" {
+                if !matches!(self.token,"args"|"stdout"|"scoped_threads") || !names.insert(self.token.to_string()) {
+                    fail(self.src,self.offset,"E035","Unknown or repeated effect");
+                }
+                self.advance();
+                if self.token!="," {break;}
+                self.advance();
+            }
+            self.take("}");
+            allowed=Some(names);
+        }
         self.take("{");
         let signature=self.src[first..self.previous_end-1].trim_end().to_string();
         let mut groups=Vec::new();
@@ -531,7 +660,7 @@ impl<'a> Parser<'a> {
         self.take("}");
         self.functions.insert(symbol.into(),Function{
             tokens:std::mem::take(&mut self.tokens),
-            signature,params,types,returns,groups,requires,ensures,result:expr,return_keyword,return_span,
+            allowed,signature,params,types,returns,groups,requires,ensures,result:expr,return_keyword,return_span,
             calls:std::mem::take(&mut self.calls),metadata:fields,start:first,end,
         });
         symbol.into()
@@ -546,16 +675,24 @@ pub(crate) enum Condition {
 
 // Lower && and || to nested branches with short-circuit evaluation. Branch
 // expressions are pure, so duplicating an arm only grows the proof.
-fn lower_condition(pos:usize,test:Condition,yes:Int,no:Int)->Int {
+fn lower_condition(src:&str,pos:usize,test:Condition,yes:Int,no:Int,size:&mut usize)->Int {
     match test {
         Condition::Test(p)=>Int{pos,kind:Kind::Select(Box::new(p),Box::new(yes),Box::new(no))},
         Condition::And(a,b)=>{
-            let inner=lower_condition(pos,*b,yes,no.clone());
-            lower_condition(pos,*a,inner,no)
+            charge(src,pos,size,&no);
+            let inner=lower_condition(src,pos,*b,yes,no.clone(),size);
+            lower_condition(src,pos,*a,inner,no,size)
         }
         Condition::Or(a,b)=>{
-            let inner=lower_condition(pos,*b,yes.clone(),no);
-            lower_condition(pos,*a,yes,inner)
+            charge(src,pos,size,&yes);
+            let inner=lower_condition(src,pos,*b,yes.clone(),no,size);
+            lower_condition(src,pos,*a,yes,inner,size)
         }
     }
+}
+
+
+fn charge(src:&str,pos:usize,size:&mut usize,value:&Int) {
+    value.walk(&mut |_| *size+=1);
+    if *size>4096 {fail(src,pos,"E009","Guard expansion too large. Bind intermediate values");}
 }

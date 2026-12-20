@@ -1,0 +1,5 @@
+context { req "PAY-201" intent "Reject negative payouts by clamping them to zero" }
+fn pay_clamp(n: Int) -> Int effects {} {
+    ensures result == max(n, 0)
+    return max(n, 0)
+}

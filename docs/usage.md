@@ -54,7 +54,7 @@ python3 apl.py rename examples/payroll.apl --from cap --to limit
 printf 'check\ncheck\nclean\nquit\n' | build/aplc session examples/functions.apl
 ```
 
-Search returns repository anchors. Check unresolved entries against source. Native context returns code, source lines and direct calls for multi-function files. Add a [context block](../examples/safe_payroll.apl) before a function with four quoted fields, functionality, architecture, intent and business. Treat these as descriptions. Encode enforceable rules in contracts. Inspect returns the parsed tree. Rename prints a single-function preview without modifying the file.
+Search returns repository anchors. Check unresolved entries against source. Native context returns code, source lines and direct calls for multi-function files. Add a [context block](../examples/safe_payroll.apl) before a function with a quoted intent. Optional fields include req, functionality, architecture and business. Treat these as descriptions. Encode enforceable rules in contracts. Inspect returns the parsed tree. Rename prints a single-function preview without modifying the file.
 
 Keep a session open and send one command per line. After an edit, check the JSON status, verified and reused arrays. Use clean to force a full proof or `build build/demo` to verify and compile. Cache lifetime is one process. Code generation still covers the whole file.
 
@@ -117,22 +117,24 @@ E027 identifies a bad record declaration or type, E028 a field or record argumen
 
 The language handles small integer rules and bounded batches. Helpers return Int. Record parameters and locals compile into separate integer values. An operation such as due has one named definition and direct callers. There is no implicit receiver, inheritance, dynamic dispatch, nested record, mutable object or heap identity.
 
-General applications still need text and Boolean values, modules, dynamic collections, general iteration, structured errors, file and network I/O, and a package ecosystem. The verified subset has no arbitrary loops or recursion. Use a host language for those parts today.
+General applications still need text and Boolean values, package distribution, dynamic collections, general iteration, error payloads, file and network I/O, and a package ecosystem. The verified subset has no arbitrary loops or recursion. Use a host language for those parts today.
 
 ## Compact grammar
 
 Here brackets mean optional syntax, braces mean repetition, and quotes mark literal tokens. Identifiers use ASCII letters, digits and underscores and cannot start with a digit. Int literals contain at most 19 decimal digits and must fit in a signed 64-bit integer. Context strings occupy one line and have no escape syntax.
 
 ```ebnf
-file       = { "domain", name }, { record }, { helper }, main ;
+file       = { "domain", name }, { errorType }, { record }, { helper }, main ;
+errorType  = "error", name, "{", name, ",", name, { ",", name }, "}" ;
 record     = "record", name, "{", field, { ",", field }, "}" ;
 field      = name, ":", "Int" ;
 helper     = [ context ], "fn", name, "(", [ param, { ",", param } ], ")", body ;
 param      = name, ":", ("Int" | domainName | recordName) ;
 main       = [ context ], "fn", "main", "(", ")", body ;
-context    = "context", "{", entry, entry, entry, entry, "}" ;
-entry      = ("functionality" | "architecture" | "intent" | "business"), string ;
-body       = "->", ("Int" | domainName), "{", { binding }, { "requires", clauses },
+context    = "context", "{", entry, { entry }, "}" ;
+entry      = ("functionality" | "architecture" | "intent" | "business" | "req"), string ;
+effects    = "effects", "{", [ name, { ",", name } ], "}" ;
+body       = "->", ("Int" | domainName | errorName), [ effects ], "{", { binding }, { "requires", clauses },
              { "ensures", clauses }, "return", expr, "}" ;
 clauses    = comparison, { "&&", comparison } ;
 binding    = "input", name, "=", number | "let", name, "=", (expr | object | list)
@@ -150,10 +152,13 @@ atom       = number | name | name, ".", name | name, "[", index, "]" | "(", expr
            | "I64_MIN" | "I64_MAX"
            | ("Int" | domainName), "(", expr, ")"
            | ("min" | "max"), "(", expr, ",", expr, ")" | "len", "(", name, ")"
+           | "checked_div", "(", expr, ",", expr, ")", arms
+           | "match", errorName, "(", name, ")", arms
            | "div_or", "(", expr, ",", expr, ",", expr, ")"
            | "fold", "(", name, ",", expr, ",", name, ")"
            | name, "(", [ argument, { ",", argument } ], ")"
            | "if", condition, "{", expr, "}", "else", "{", expr, "}" ;
+arms       = "{", name, "->", expr, { ",", name, "->", expr }, [ "," ], "}" ;
 argument   = expr | recordBinding ;
 ```
 
@@ -226,3 +231,11 @@ The result is 6,250 cents. Both amounts and basis points use checked signed 64-b
 - Scale a domain by an Int on either side of multiplication, or divide a domain by an Int. Operations combining unlike units require a deliberate conversion. Rewrapping a raw Int does not change scale or perform currency conversion.
 - CLI inputs, record fields, list items and folds remain Int. Construct domain values at the boundary. No decimal arithmetic, universal range constraints or automatic unit conversions are implied. Use contracts to state allowable ranges and rounding.
 - The native checker validates units before proof and code generation. Both engines then calculate on integers. The full IR retains conversion nodes and signatures. The Python interpreter erases conversions after checking.
+
+
+## Project workflow
+
+Run `python3 tools/workflow.py check FILE` for project imports, proof, build and local examples.
+See [agent workflow](agent-workflow.md) for requirement lookup, effects, typed errors,
+execution budgets, idempotency keys and task replay. E035 indicates an effect violation.
+E036 identifies invalid error handling. Only helpers can return error types.
