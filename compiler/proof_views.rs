@@ -13,6 +13,27 @@ impl Proof {
     // Compare under self's input assumptions. The other preconditions become
     // obligations at the same inputs. The assertion is appended after both bodies.
     pub(super) fn compare(&self, src: &str, name: &str, pos: usize, other: &Self) {
+        self.compare_with(src, name, pos, other, true);
+    }
+
+    pub(super) fn inputs(&self) -> Vec<(&str, i64)> {
+        self.nodes
+            .iter()
+            .filter_map(|(_, op)| match op {
+                Op::Input(name, value) => Some((name.as_str(), *value)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(super) fn compare_with(
+        &self,
+        src: &str,
+        name: &str,
+        pos: usize,
+        other: &Self,
+        results: bool,
+    ) {
         let mut joint = self.clone();
         let args: Vec<_> = self
             .nodes
@@ -24,14 +45,16 @@ impl Proof {
             fail(src, pos, "E037", "Input shape changed");
         }
         let rhs = joint.apply(src, pos, name, other, &args);
-        joint.guard(
-            pos,
-            "==",
-            self.result,
-            rhs,
-            true,
-            "result equivalence".into(),
-        );
+        if results {
+            joint.guard(
+                pos,
+                "==",
+                self.result,
+                rhs,
+                true,
+                "result equivalence".into(),
+            );
+        }
         joint.verify(src, name);
     }
 
