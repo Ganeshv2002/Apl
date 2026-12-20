@@ -1,0 +1,1690 @@
+{
+  "baseline": "34b5c71",
+  "roadmap": "80c96a1",
+  "encoding": "o200k_base",
+  "tiktoken": "0.14.0",
+  "summary": {
+    "L0": {
+      "baseline": {
+        "n": 14,
+        "median_ms": 44.057,
+        "total_response_tokens": 1994
+      },
+      "roadmap": {
+        "n": 14,
+        "median_ms": 53.662,
+        "total_response_tokens": 350
+      }
+    },
+    "L1": {
+      "baseline": {
+        "n": 14,
+        "median_ms": 47.958,
+        "total_response_tokens": 1994
+      },
+      "roadmap": {
+        "n": 14,
+        "median_ms": 57.033,
+        "total_response_tokens": 763
+      }
+    },
+    "L2": {
+      "baseline": {
+        "n": 14,
+        "median_ms": 43.507,
+        "total_response_tokens": 1994
+      },
+      "roadmap": {
+        "n": 14,
+        "median_ms": 50.35,
+        "total_response_tokens": 1156
+      }
+    },
+    "L3": {
+      "baseline": {
+        "n": 14,
+        "median_ms": 42.9,
+        "total_response_tokens": 1994
+      },
+      "roadmap": {
+        "n": 14,
+        "median_ms": 51.597,
+        "total_response_tokens": 1435
+      }
+    },
+    "L4": {
+      "baseline": {
+        "n": 14,
+        "median_ms": 43.276,
+        "total_response_tokens": 1994
+      },
+      "roadmap": {
+        "n": 14,
+        "median_ms": 48.826,
+        "total_response_tokens": 2802
+      }
+    },
+    "leaf/cached": {
+      "baseline": {
+        "n": 12,
+        "median_ms": 35.909
+      },
+      "roadmap": {
+        "n": 12,
+        "median_ms": 31.031
+      }
+    },
+    "leaf/check": {
+      "baseline": {
+        "n": 12,
+        "median_ms": 39.978
+      },
+      "roadmap": {
+        "n": 12,
+        "median_ms": 43.977
+      }
+    },
+    "main/cached": {
+      "baseline": {
+        "n": 12,
+        "median_ms": 20.289
+      },
+      "roadmap": {
+        "n": 12,
+        "median_ms": 21.745
+      }
+    },
+    "main/check": {
+      "baseline": {
+        "n": 12,
+        "median_ms": 39.916
+      },
+      "roadmap": {
+        "n": 12,
+        "median_ms": 45.194
+      }
+    },
+    "unchanged/cached": {
+      "baseline": {
+        "n": 12,
+        "median_ms": 10.289
+      },
+      "roadmap": {
+        "n": 12,
+        "median_ms": 10.547
+      }
+    },
+    "unchanged/check": {
+      "baseline": {
+        "n": 12,
+        "median_ms": 40.492
+      },
+      "roadmap": {
+        "n": 12,
+        "median_ms": 40.739
+      }
+    }
+  },
+  "samples": [
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 106.436066
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 38.487963
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 36.639934
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 47.955358
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 10.328973
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 44.87411
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 9.644268
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 34.498757
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 24.284528
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 44.450345
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 34.853444
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 58.859751
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 36.642147
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 32.548049
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 37.8284
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 51.588199
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 47.737895
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 10.639522
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 42.024433
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 9.77809
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 38.45046
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 19.150838
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 84.473362
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 18.917831
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 72.193736
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 88.013854
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 62.598918
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 41.511598
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 10.308512
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 44.811686
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 11.555437
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 86.830802
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 20.074299
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 57.668926
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 18.74566
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 46.159599
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 43.091636
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 32.569386
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 43.499628
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 30.580364
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 38.31804
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 10.601484
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 38.66866
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 11.668698
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 36.818024
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 20.942702
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 38.385563
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 70.570556
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 40.521274
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 42.107808
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 31.047715
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 47.87193
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 10.945958
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 46.269388
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 10.493178
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 35.042017
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 19.408251
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 49.2604
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 19.703982
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 47.936197
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 47.874341
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 40.354566
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 41.438148
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 40.036382
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 59.344061
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 11.380442
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 42.480896
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 10.269845
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 39.982351
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 23.017051
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 33.624286
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 18.446661
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 29.862431
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 40.899297
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 30.624692
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 34.616268
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 10.154472
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 38.533751
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 9.698735
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 36.261186
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 36.182242
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 36.849924
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 22.218822
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 41.16209
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 41.947102
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 29.987117
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 34.947584
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 29.46045
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 40.099236
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 10.219181
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 35.025631
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 8.785307
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 54.297602
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 23.964189
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 35.024389
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 20.504641
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 31.517767
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 45.585987
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 29.919065
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 61.279627
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 11.232198
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 36.40975
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 9.892818
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 39.914908
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 19.62929
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 42.966583
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 21.271993
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 33.015363
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 35.97267
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 31.013979
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 39.057164
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 28.25184
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 41.379544
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 9.814319
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 38.959323
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 10.073566
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 48.732173
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 18.009265
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 36.156227
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 23.128524
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 69.362253
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 33.104462
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 29.994731
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 83.187274
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 11.235783
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 96.262314
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 11.613594
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 84.766287
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 17.206543
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 37.796852
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 94.344404
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 55.848416
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/check",
+      "ms": 44.862195
+    },
+    {
+      "arm": "roadmap",
+      "case": "leaf/cached",
+      "ms": 30.999445
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/check",
+      "ms": 37.199798
+    },
+    {
+      "arm": "baseline",
+      "case": "leaf/cached",
+      "ms": 31.782162
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/check",
+      "ms": 50.530984
+    },
+    {
+      "arm": "roadmap",
+      "case": "unchanged/cached",
+      "ms": 12.977102
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/check",
+      "ms": 36.970134
+    },
+    {
+      "arm": "baseline",
+      "case": "unchanged/cached",
+      "ms": 9.382829
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/check",
+      "ms": 44.228748
+    },
+    {
+      "arm": "roadmap",
+      "case": "main/cached",
+      "ms": 23.435953
+    },
+    {
+      "arm": "baseline",
+      "case": "main/check",
+      "ms": 41.44582
+    },
+    {
+      "arm": "baseline",
+      "case": "main/cached",
+      "ms": 21.389685
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 47.717954,
+      "tokens": 136
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 54.882774,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 57.020721,
+      "tokens": 44
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 89.057146,
+      "tokens": 136
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 47.099951,
+      "tokens": 136
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 48.268563,
+      "tokens": 84
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 50.335177,
+      "tokens": 103
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 42.100237,
+      "tokens": 136
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 55.080342,
+      "tokens": 136
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 60.683006,
+      "tokens": 206
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 56.627147,
+      "tokens": 135
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 72.441939,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 65.834665,
+      "tokens": 37
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 67.761672,
+      "tokens": 135
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 64.798573,
+      "tokens": 135
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 68.171857,
+      "tokens": 78
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 76.139735,
+      "tokens": 98
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 45.521278,
+      "tokens": 135
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 40.727867,
+      "tokens": 135
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 52.388646,
+      "tokens": 217
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 47.968206,
+      "tokens": 120
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 51.722371,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 72.572478,
+      "tokens": 40
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 48.901013,
+      "tokens": 120
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 43.956623,
+      "tokens": 120
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 60.751048,
+      "tokens": 59
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 52.852862,
+      "tokens": 83
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 51.684469,
+      "tokens": 120
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 40.278507,
+      "tokens": 120
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 49.499641,
+      "tokens": 157
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 42.229702,
+      "tokens": 131
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 57.044937,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 64.304476,
+      "tokens": 44
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 43.5038,
+      "tokens": 131
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 49.3069,
+      "tokens": 131
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 53.58457,
+      "tokens": 68
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 44.467949,
+      "tokens": 94
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 39.137365,
+      "tokens": 131
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 46.019622,
+      "tokens": 131
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 43.963647,
+      "tokens": 181
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 42.836604,
+      "tokens": 114
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 95.582622,
+      "tokens": 24
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 57.045733,
+      "tokens": 39
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 41.783718,
+      "tokens": 114
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 41.627894,
+      "tokens": 114
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 50.850925,
+      "tokens": 58
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 53.238498,
+      "tokens": 77
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 42.888436,
+      "tokens": 114
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 38.685043,
+      "tokens": 114
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 47.581097,
+      "tokens": 151
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 45.899789,
+      "tokens": 131
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 52.100605,
+      "tokens": 24
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 63.701317,
+      "tokens": 36
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 55.858311,
+      "tokens": 131
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 42.036995,
+      "tokens": 131
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 47.401086,
+      "tokens": 66
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 46.510716,
+      "tokens": 95
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 42.911486,
+      "tokens": 131
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 50.720304,
+      "tokens": 131
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 48.010188,
+      "tokens": 189
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 44.592358,
+      "tokens": 94
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 46.820323,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 62.280291,
+      "tokens": 37
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 42.443023,
+      "tokens": 94
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 40.053223,
+      "tokens": 94
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 49.849074,
+      "tokens": 44
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 46.849392,
+      "tokens": 60
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 38.350058,
+      "tokens": 94
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 45.257079,
+      "tokens": 94
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 66.664091,
+      "tokens": 122
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 37.335361,
+      "tokens": 210
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 48.68684,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 52.804563,
+      "tokens": 87
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 41.435283,
+      "tokens": 210
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 40.063533,
+      "tokens": 210
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 52.035564,
+      "tokens": 141
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 61.890413,
+      "tokens": 160
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 44.982174,
+      "tokens": 210
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 56.239048,
+      "tokens": 210
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 49.294135,
+      "tokens": 287
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 40.295804,
+      "tokens": 109
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 52.913528,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 84.710553,
+      "tokens": 37
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 47.86517,
+      "tokens": 109
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 47.909527,
+      "tokens": 109
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 45.328883,
+      "tokens": 58
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 46.066,
+      "tokens": 78
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 42.22826,
+      "tokens": 109
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 38.791243,
+      "tokens": 109
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 48.358351,
+      "tokens": 178
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 41.16459,
+      "tokens": 154
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 54.409849,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 50.02208,
+      "tokens": 87
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 44.719779,
+      "tokens": 154
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 40.920487,
+      "tokens": 154
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 49.591046,
+      "tokens": 105
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 51.989138,
+      "tokens": 121
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 50.388382,
+      "tokens": 154
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 47.908992,
+      "tokens": 154
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 47.945913,
+      "tokens": 220
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 40.624395,
+      "tokens": 199
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 57.756505,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 56.640528,
+      "tokens": 96
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 55.325824,
+      "tokens": 199
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 43.056383,
+      "tokens": 199
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 49.739244,
+      "tokens": 141
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 51.204701,
+      "tokens": 157
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 39.719384,
+      "tokens": 199
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 38.283285,
+      "tokens": 199
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 48.245209,
+      "tokens": 281
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 44.610154,
+      "tokens": 109
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 48.443433,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 55.747407,
+      "tokens": 40
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 48.050506,
+      "tokens": 109
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 44.150757,
+      "tokens": 109
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 62.715528,
+      "tokens": 52
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 69.05368,
+      "tokens": 71
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 43.426441,
+      "tokens": 109
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 41.29451,
+      "tokens": 109
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 46.679921,
+      "tokens": 137
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 46.619486,
+      "tokens": 122
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 59.911775,
+      "tokens": 25
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 47.159344,
+      "tokens": 37
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 97.499576,
+      "tokens": 122
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 45.2646,
+      "tokens": 122
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 48.898318,
+      "tokens": 53
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 44.063255,
+      "tokens": 73
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 43.338153,
+      "tokens": 122
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 38.937305,
+      "tokens": 122
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 54.629965,
+      "tokens": 155
+    },
+    {
+      "arm": "baseline",
+      "case": "L0",
+      "ms": 43.522351,
+      "tokens": 230
+    },
+    {
+      "arm": "roadmap",
+      "case": "L0",
+      "ms": 44.361004,
+      "tokens": 27
+    },
+    {
+      "arm": "roadmap",
+      "case": "L1",
+      "ms": 47.048702,
+      "tokens": 102
+    },
+    {
+      "arm": "baseline",
+      "case": "L1",
+      "ms": 43.18321,
+      "tokens": 230
+    },
+    {
+      "arm": "baseline",
+      "case": "L2",
+      "ms": 40.67366,
+      "tokens": 230
+    },
+    {
+      "arm": "roadmap",
+      "case": "L2",
+      "ms": 51.274136,
+      "tokens": 149
+    },
+    {
+      "arm": "roadmap",
+      "case": "L3",
+      "ms": 67.469057,
+      "tokens": 165
+    },
+    {
+      "arm": "baseline",
+      "case": "L3",
+      "ms": 36.386843,
+      "tokens": 230
+    },
+    {
+      "arm": "baseline",
+      "case": "L4",
+      "ms": 54.929072,
+      "tokens": 230
+    },
+    {
+      "arm": "roadmap",
+      "case": "L4",
+      "ms": 51.241392,
+      "tokens": 321
+    }
+  ]
+}

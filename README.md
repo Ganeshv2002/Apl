@@ -106,6 +106,8 @@ Use `build/aplc emit-rust examples/payroll.apl` to inspect the generated code. T
 
 ## Native context and project lookup
 
+For a single symbol, run `build/aplc card examples/functions.apl savings` or add `impl` for exact source and an edit revision. See [card formats](docs/agent-workflow.md) and [retrieval measurements](benchmarks/agent/native-context.md).
+
 An optional `context` before each function declares four nonempty single-line strings. The compiler supplies the fifth part, the actual code including its contracts. See [payroll.apl](examples/payroll.apl). No quotes inside a string or escape expansion. Metadata never executes and is untrusted. A declared policy is not evidence that the implementation enforces it.
 
 ```sh

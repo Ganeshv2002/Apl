@@ -234,7 +234,7 @@
       ],
       "compiler/aplc.rs": [
         "type Cache =",
-        "f.calls.is_disjoint",
+        "f.calls.iter().any(|k|changed.contains(k))",
         "*cache=program.functions.into_iter()"
       ]
     }
