@@ -118,6 +118,10 @@ impl Session {
             n.parse::<usize>()
                 .map_err(|_| io::Error::other("Invalid budget"))
         })?;
+        if args[1] == "bundle" {
+            println!("{}", snapshot.bundle(query, budget)?);
+            return Ok(());
+        }
         let previous = self
             .prior
             .as_ref()
@@ -179,6 +183,26 @@ impl View {
 }
 
 impl Snapshot {
+    // Exact selection in caller order. Keep one revision for all cards and
+    // commit the response only when every symbol and the final newline fit.
+    fn bundle(&self, query: &str, budget: usize) -> io::Result<String> {
+        let key = if self.project.units.len() == 1 { "revision" } else { "project_revision" };
+        let mut out = format!(r#"{{"{key}":"{}","functions":["#, self.revision()?);
+        let mut seen = BTreeSet::new();
+        for name in query.split(',') {
+            if name.is_empty() || !seen.insert(name) {
+                return Err(io::Error::other("Expected distinct nonempty function names"));
+            }
+            if seen.len() > 1 {
+                out.push(',');
+            }
+            let remaining = budget.saturating_sub(out.len() + 2);
+            out.push_str(&self.format_card(&name.to_owned(), 4, remaining, true, true)?);
+        }
+        out.push_str("]}");
+        Ok(out)
+    }
+
     // Resolve exact symbols before metadata terms. Match every word of a
     // task, then use resolved call edges, never strings, to expand one hop.
     fn focus(&self, query: &str, budget: usize) -> io::Result<View> {

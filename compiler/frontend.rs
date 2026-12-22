@@ -443,14 +443,40 @@ impl<'a> Parser<'a> {
 
     // One comparison: expr OP expr. The span starts at `start`.
     fn comparison(&mut self, start: usize, depth: usize) -> Predicate {
+        self.comparison_parts(start, depth).0
+    }
+
+    fn comparison_parts(&mut self, start: usize, depth: usize) -> (Predicate, usize) {
         let left = self.expr(1,depth);
         if !matches!(self.token, "<"|">"|"<="|">="|"=="|"!=") {
             fail(self.src,self.offset,"E010","Expected a comparison");
         }
         let pos=self.offset;
         let op = self.advance();
+        let middle = self.offset;
         let right = self.expr(1,depth);
-        Predicate{pos,span:start..self.previous_end,op:op.into(),left,right}
+        (Predicate{pos,span:start..self.previous_end,op:op.into(),left,right}, middle)
+    }
+
+    // A range is two ordered obligations. Only duplicate an immutable read.
+    fn contract(&mut self, start: usize, clauses: &mut Vec<Predicate>) {
+        let (first, middle) = self.comparison_parts(start, 0);
+        if !matches!(self.token, "<" | "<=" | ">" | ">=" | "==" | "!=") {
+            clauses.push(first);
+            return;
+        }
+        if !matches!(first.op.as_str(), "<" | "<=")
+            || !matches!(self.token, "<" | "<=")
+            || !matches!(first.right.kind, Kind::Read(_))
+        {
+            fail(self.src, self.offset, "E010", "Expected lower <= name <= upper or separate clauses with &&");
+        }
+        let pos = self.offset;
+        let op = self.advance().into();
+        let right = self.expr(1, 0);
+        let left = first.right.clone();
+        clauses.push(first);
+        clauses.push(Predicate { pos, span: middle..self.previous_end, op, left, right });
     }
 
     // if-condition grammar: comparisons joined by && (binds tighter) and ||.
@@ -486,11 +512,11 @@ impl<'a> Parser<'a> {
         while self.token == keyword {
             let start=self.offset;
             self.advance();
-            clauses.push(self.comparison(start,0));
+            self.contract(start, &mut clauses);
             while self.token=="&&" {
                 self.advance();
                 let start=self.offset;
-                clauses.push(self.comparison(start,0));
+                self.contract(start, &mut clauses);
             }
             if self.token=="||" {
                 fail(self.src,self.offset,"E010","|| is only allowed in if conditions. Use if inside the expression or separate clauses");

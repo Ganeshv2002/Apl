@@ -1,0 +1,42 @@
+{
+  "range": {
+    "source": 418,
+    "prompt": 1907,
+    "applied": [
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06"
+    ],
+    "missed": [],
+    "passed": 1546
+  },
+  "line": {
+    "source": 365,
+    "prompt": 1839,
+    "applied": [
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06"
+    ],
+    "missed": [],
+    "passed": 1546
+  },
+  "dense": {
+    "source": 303,
+    "prompt": 1781,
+    "applied": [
+      "P06"
+    ],
+    "missed": [
+      "P02",
+      "P03",
+      "P04",
+      "P05"
+    ],
+    "passed": 13
+  }
+}
