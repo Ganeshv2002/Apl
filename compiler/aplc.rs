@@ -48,7 +48,7 @@ fn quote(s:&str) -> String {
 type Cache = BTreeMap<String,Vec<String>>;
 
 fn request(args:&[String], cache:&mut Cache, session:bool, cards:&mut card::Session) -> std::io::Result<()> {
-    if matches!(args[1].as_str(),"card"|"focus"|"delta") {return cards.lookup(args);}
+    if matches!(args[1].as_str(),"card"|"bundle"|"focus"|"delta") {return cards.lookup(args);}
     let src = fs::read_to_string(&args[2])?;
     let program=frontend::parse(&src);
     let summaries=analysis::analyze(&src,&program);
@@ -251,6 +251,10 @@ fn main() -> std::io::Result<()> {
                     job[1]=op.into();
                     job.extend(rest.splitn(2,'\t').map(String::from));
                 }
+                x if x.starts_with("bundle ") && (2..=3).contains(&x.split_whitespace().count())=>{
+                    job[1]="bundle".into();
+                    job.extend(x.split_whitespace().skip(1).map(String::from));
+                }
                 x if x.starts_with("card ") && (2..=4).contains(&x.split_whitespace().count())=>{
                     job[1]="card".into();
                     job.extend(x.split_whitespace().skip(1).map(String::from));
@@ -284,7 +288,7 @@ fn main() -> std::io::Result<()> {
               (args.len()==4 && args[1]=="audit") ||
               (args.len()==3 && matches!(args[1].as_str(),"goals"|"modular"|"spec"|"smt"|"double-check")) ||
               (args.len()==4 && matches!(args[1].as_str(),"unique"|"spec"|"equivalent"|"preserve")) ||
-              ((4..=5).contains(&args.len()) && args[1]=="focus") ||
+              ((4..=5).contains(&args.len()) && matches!(args[1].as_str(),"focus"|"bundle")) ||
               ((4..=6).contains(&args.len()) && args[1]=="card") ||
               (args.len()>=4 && args[1]=="spans") ||
               (args.len()==4 && args[1]=="deps") ||
@@ -295,7 +299,7 @@ fn main() -> std::io::Result<()> {
             process::exit(1);
         }
     } else {
-        eprintln!("Usage: aplc unique FILE SYMBOL | aplc impact OLD NEW [--brief] | aplc bounds FILE DOMAIN LOW HIGH | aplc audit FILE SYMBOL | aplc test FILE SYMBOL CASES | aplc test-binary FILE CASES | aplc mutate|mutation-summary|mutation-gate FILE [SYMBOL [CASES]] | aplc spec FILE [SYMBOL] | aplc goals|modular|smt|double-check FILE | aplc preserve|equivalent OLD NEW | aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
+        eprintln!("Usage: aplc unique FILE SYMBOL | aplc impact OLD NEW [--brief] | aplc bounds FILE DOMAIN LOW HIGH | aplc audit FILE SYMBOL | aplc test FILE SYMBOL CASES | aplc test-binary FILE CASES | aplc mutate|mutation-summary|mutation-gate FILE [SYMBOL [CASES]] | aplc spec FILE [SYMBOL] | aplc goals|modular|smt|double-check FILE | aplc preserve|equivalent OLD NEW | aplc help [TOPIC] | aplc check|cached|session|context|ir|invariants|emit-rust FILE | aplc bundle FILE NAME[,NAME...] [BYTES] | aplc focus FILE QUERY [BYTES] | aplc card FILE SYMBOL [LEVEL|impl [BYTES]] | aplc deps FILE SYMBOL | aplc rename FILE OLD NEW | aplc build|trace-build FILE -o OUTPUT");
         process::exit(2);
     }
     Ok(())

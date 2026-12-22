@@ -25,7 +25,7 @@ def variant(source, mode):
     if mode == 'original':
         return source
     # Restricted to adjacent integer bounds in these synthetic fixtures.
-    if mode == 'range':
+    if mode in ('range', 'batch'):
         source = re.sub(r'requires (\w+) >= (\d+)\n    requires \1 <= (\d+)',
                         r'requires \2 <= \1 <= \3', source)
     return re.sub(r'(requires [^\n]+)(?:\n    requires [^\n]+)+',
@@ -33,6 +33,8 @@ def variant(source, mode):
 
 
 def retrieve(binary, path, names, mode):
+    if mode == 'batch':
+        return sp.check_output([binary, 'bundle', path, ','.join(names)])
     cards = [sp.check_output([binary, 'card', path, n, 'impl']).strip() for n in names]
     return b'[' + b','.join(cards) + b']\n'
 
@@ -46,6 +48,8 @@ def measure(folder, modes):
             path = folder / (mode+'.apl')
             path.write_text(variant(original, mode))
         records = {}
+        if 'batch' in modes:
+            reference = json.loads(retrieve(modes['range'], folder/'range.apl', names, 'range'))
         for i in range(10):
             for mode in list(modes)[::1 if i%2 else -1]:
                 path = folder / (mode+'.apl')
@@ -54,7 +58,12 @@ def measure(folder, modes):
                 ms = (perf_counter_ns()-start)/1e6
                 payload = json.loads(raw)
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                cards = payload
+                if mode == 'batch':
+                    cards = [dict(card, revision=payload['revision']) for card in payload['functions']]
+                    if cards != reference:
+                        raise ValueError('Card mismatch')
+                else:
+                    cards = payload
                 if any(c['revision'] != digest for c in cards):
                     raise ValueError('Stale snapshot')
                 if i >= 2:
@@ -76,7 +85,7 @@ def measure(folder, modes):
 
 
 if __name__ == '__main__':
-    modes = dict(zip(('original', 'joined', 'range'), sys.argv[1:]))
+    modes = dict(zip(('original', 'joined', 'range', 'batch'), sys.argv[1:]))
     with TemporaryDirectory(dir='build') as tmp:
         rows = measure(Path(tmp), modes)
     totals = {}

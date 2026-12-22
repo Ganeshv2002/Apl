@@ -46,3 +46,49 @@ class CompactContracts(unittest.TestCase):
                        '0 < x < 10 < 12', '0 <= x <=', '0 < x < 10 || x == 20'):
             with self.subTest(clause=clause), self.assertRaises(Error):
                 Parser(self.source.replace('0 <= x < 10', clause)).program()
+
+
+class Bundles(unittest.TestCase):
+    def test_exact_reconstruction_and_budget(self):
+        for path, names, key in [
+            ('examples/functions.apl', ['main', 'savings'], 'revision'),
+            ('examples/workflow/modules/main.apl', ['pay_clamp', 'main'], 'project_revision')
+        ]:
+            cmd = [native_driver(), 'bundle', path, ','.join(names)]
+            raw = subprocess.check_output(cmd)
+            obj = json.loads(raw)
+            self.assertEqual(raw, subprocess.check_output(cmd+[str(len(raw))]))
+            self.assertEqual(len(obj['functions']), len(names))
+            for name, card in zip(names, obj['functions']):
+                self.assertNotIn(key, card)
+                original = subprocess.check_output([native_driver(), 'card', path, name, 'impl'])
+                self.assertEqual({key: obj[key], **card}, json.loads(original))
+            for args in [cmd+[str(len(raw)-1)], cmd[:-1]+['main,missing'],
+                         cmd[:-1]+['main,main'], cmd[:-1]+['main,']]:
+                p = subprocess.run(args, capture_output=True)
+                self.assertEqual(p.returncode, 1)
+                self.assertFalse(p.stdout)
+                self.assertIn('code', json.loads(p.stderr))
+
+    def test_session_same_length_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'input.apl'
+            with subprocess.Popen([native_driver(), 'session', path], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, text=True) as proc:
+                try:
+                    revisions = set()
+                    for n in (1, 2):
+                        path.write_text(f'fn main() -> Int {{ return {n} }}')
+                        print('bundle main', file=proc.stdin, flush=True)
+                        reply = json.loads(proc.stdout.readline())
+                        self.assertIn(f'return {n}', reply['functions'][0]['code'])
+                        revisions.add(reply['revision'])
+                    self.assertEqual(len(revisions), 2)
+                finally:
+                    print('quit', file=proc.stdin, flush=True)
+
+    def test_arithmetic_help(self):
+        guide = subprocess.check_output([native_driver(), 'help', 'arithmetic'], text=True)
+        self.assertIn('0 <= x < n', guide)
+        self.assertIn('I64_MIN', guide)
+        self.assertLess(len(guide.split()), 125)

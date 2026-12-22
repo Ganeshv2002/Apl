@@ -195,9 +195,29 @@ Run `build/aplc cached examples/functions.apl` twice. The second process reports
 
 The cache generation uses Linux file identities including change time for the driver and mapped Z3 library. This mode requires /proc and /usr/bin/sha256sum. Rebuilding the compiler invalidates prior entries. Each process still parses, resolves and lowers the source. Cache I/O may outweigh savings on small programs.
 
+### Arithmetic edits
+
+APL checks signed i64 arithmetic. Bindings precede requires, then return,
+then ensures on result. Prove each callee's requires. Helper bodies are visible.
+Use min(a,b), max(a,b), or if x < y { x } else { y }. Only the chosen arm runs.
+Division truncates toward zero. div_or(a,b,f) returns f on zero divisor or
+I64_MIN / (0 - 1). Write 0 - x for negation. In contracts, 0 <= x < n
+checks both bounds. fold(xs,init,fnName) reduces left to right.
+
 ### Compact agent context
 
 Run `python3 tools/agent.py context examples/functions.apl capped` from the repository root. It extracts the exact return expression, signature, contracts, effects and impact from a single compiler snapshot. The revision covers the entire file including comments. Authored metadata stays separate from derived facts. No proof is implied. Output defaults to 2,048 UTF-8 bytes. Increase --bytes for larger functions. Pass --compiler PATH before the command for a different native driver.
+
+For several known symbols, run `aplc bundle examples/functions.apl savings,capped`.
+The response has one revision and a functions array in request order.
+Each entry is an exact impl card with its revision moved to the envelope.
+For modules the shared field is project_revision. Supply an optional final
+byte limit (default 16384, including newline). Empty, duplicate or unknown
+names and oversized responses fail without partial output. In a session
+send `bundle savings,capped`. For one symbol use `card FILE NAME impl`.
+For tiny self-contained files the source alone may be smaller. A host
+that sends raw source must still track the revision and validate edits.
+Use `aplc help arithmetic` for a short reminder on integer expression edits.
 
 ### Transactional edits on Linux
 
