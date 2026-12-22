@@ -119,6 +119,14 @@ The language handles small integer rules and bounded batches. Helpers return Int
 
 General applications still need text and Boolean values, package distribution, dynamic collections, general iteration, error payloads, file and network I/O, and a package ecosystem. The verified subset has no arbitrary loops or recursion. Use a host language for those parts today.
 
+### Bounded contracts
+
+Write `requires 0 <= rate <= 10000` or `ensures 0 <= result < cap`.
+Each expands into two independently checked clauses in source order.
+The middle must resolve to an immutable read. Bind a calculation first if it
+is safe before the preconditions. Only ascending pairs are supported.
+In an `if` condition write `0 <= rate && rate <= 10000`.
+
 ## Compact grammar
 
 Here brackets mean optional syntax, braces mean repetition, and quotes mark literal tokens. Identifiers use ASCII letters, digits and underscores and cannot start with a digit. Int literals contain at most 19 decimal digits and must fit in a signed 64-bit integer. Context strings occupy one line and have no escape syntax.
@@ -136,7 +144,9 @@ entry      = ("functionality" | "architecture" | "intent" | "business" | "req"),
 effects    = "effects", "{", [ name, { ",", name } ], "}" ;
 body       = "->", ("Int" | domainName | errorName), [ effects ], "{", { binding }, { "requires", clauses },
              { "ensures", clauses }, "return", expr, "}" ;
-clauses    = comparison, { "&&", comparison } ;
+clauses    = clause, { "&&", clause } ;
+clause     = comparison | expr, ("<" | "<="), read, ("<" | "<="), expr ;
+read       = name | name, ".", name | name, "[", index, "]" | "(", read, ")" ;
 binding    = "input", name, "=", number | "let", name, "=", (expr | object | list)
            | "concurrent", "{", task, task, { task }, "}" ;
 task       = "let", name, "=", expr ;
